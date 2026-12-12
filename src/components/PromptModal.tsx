@@ -321,8 +321,22 @@ export const PromptModal: React.FC<PromptModalProps> = ({
         }),
       });
 
-      const payload = await response.json();
+      const rawText = await response.text();
+      let payload: { error?: string; worksheet?: WorksheetData } | null = null;
+      try {
+        payload = JSON.parse(rawText);
+      } catch {
+        payload = null;
+      }
+
       if (!response.ok) {
+        if (response.status === 404 || !payload) {
+          onNotify(
+            'គេហទំព័រ Static (ដូចជា GitHub Pages) មិនមានម៉ាស៊ីន AI ផ្ទាល់ទេ — សូមចុច «ចម្លង Prompt (Copy)» ទៅប្រើក្នុង ChatGPT/Gemini រួចនាំចូលវិញ!',
+            'info'
+          );
+          return;
+        }
         onNotify(
           payload?.error || 'មានបញ្ហាក្នុងការបង្កើតលំហាត់ដោយ AI។',
           'error'
