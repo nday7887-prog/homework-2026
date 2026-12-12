@@ -1,0 +1,6 @@
+{
+  "name": "កម្មវិធីបង្កើតកិច្ចការផ្ទះ និងវិញ្ញាសាប្រឡង",
+  "description": "ប្រព័ន្ធបង្កើតកិច្ចការផ្ទះ វិញ្ញាសាប្រឡង និងលំហាត់បន្ថែម ជាមួយ AI និងទម្រង់បោះពុម្ព A4 ស្រស់ស្អាតលើទូរស័ព្ទ និង Tablet។",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

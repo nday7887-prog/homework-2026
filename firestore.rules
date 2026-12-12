@@ -1,0 +1,165 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidWorksheetMeta(m) {
+      return m is map
+        && m.keys().hasAll([
+          'docType',
+          'schoolName',
+          'subject',
+          'grade',
+          'duration',
+          'academicYear',
+          'title',
+          'instructions',
+          'showNationalHeader',
+          'showStudentBox'
+        ])
+        && m.keys().hasOnly([
+          'docType',
+          'schoolName',
+          'schoolLogo',
+          'subject',
+          'grade',
+          'duration',
+          'academicYear',
+          'title',
+          'instructions',
+          'showNationalHeader',
+          'showStudentBox',
+          'showFooter',
+          'dateMode',
+          'footerDateIso',
+          'footerLocation',
+          'includeWeekday',
+          'footerWish',
+          'teacherName',
+          'teacherSignature',
+          'signatureHeight'
+        ])
+        && m.docType is string && m.docType.size() >= 1 && m.docType.size() <= 120
+        && m.schoolName is string && m.schoolName.size() <= 200
+        && (!('schoolLogo' in m) || (m.schoolLogo is string && m.schoolLogo.size() <= 350000))
+        && m.subject is string && m.subject.size() <= 120
+        && m.grade is string && m.grade.size() <= 80
+        && m.duration is string && m.duration.size() <= 80
+        && m.academicYear is string && m.academicYear.size() <= 80
+        && m.title is string && m.title.size() <= 300
+        && m.instructions is string && m.instructions.size() <= 2000
+        && m.showNationalHeader is bool
+        && m.showStudentBox is bool
+        && (!('showFooter' in m) || m.showFooter is bool)
+        && (!('dateMode' in m) || (m.dateMode is string && m.dateMode.size() <= 10 && m.dateMode in ['auto', 'custom']))
+        && (!('footerDateIso' in m) || (m.footerDateIso is string && m.footerDateIso.size() <= 20))
+        && (!('footerLocation' in m) || (m.footerLocation is string && m.footerLocation.size() <= 120))
+        && (!('includeWeekday' in m) || m.includeWeekday is bool)
+        && (!('footerWish' in m) || (m.footerWish is string && m.footerWish.size() <= 300))
+        && (!('teacherName' in m) || (m.teacherName is string && m.teacherName.size() <= 120))
+        && (!('teacherSignature' in m) || (m.teacherSignature is string && m.teacherSignature.size() <= 200000))
+        && (!('signatureHeight' in m) || (m.signatureHeight is int && m.signatureHeight >= 36 && m.signatureHeight <= 120));
+    }
+
+    function isValidWorksheet(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'docType',
+          'subject',
+          'grade',
+          'questionCount',
+          'meta',
+          'sections',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'docType',
+          'subject',
+          'grade',
+          'questionCount',
+          'meta',
+          'sections',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.docType is string && data.docType.size() >= 1 && data.docType.size() <= 120
+        && data.subject is string && data.subject.size() <= 120
+        && data.grade is string && data.grade.size() <= 80
+        && data.questionCount is int && data.questionCount >= 0 && data.questionCount <= 200
+        && isValidWorksheetMeta(data.meta)
+        && data.sections is list && data.sections.size() <= 30
+        && (
+          data.sections.size() == 0 || (
+            data.sections[0] is map
+            && data.sections[0].keys().hasAll(['id', 'title', 'questions'])
+            && data.sections[0].keys().hasOnly(['id', 'title', 'questions'])
+            && data.sections[0].id is string && data.sections[0].id.size() >= 1 && data.sections[0].id.size() <= 128
+            && data.sections[0].title is string && data.sections[0].title.size() <= 300
+            && data.sections[0].questions is list && data.sections[0].questions.size() <= 100
+          )
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /worksheets/{worksheetId} {
+      allow get: if isSignedIn() && isValidId(worksheetId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(worksheetId)
+        && isValidWorksheet(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(worksheetId)
+        && existing().ownerId == request.auth.uid
+        && isValidWorksheet(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'docType',
+          'subject',
+          'grade',
+          'questionCount',
+          'meta',
+          'sections',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser()
+        && isValidId(worksheetId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

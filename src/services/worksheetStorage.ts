@@ -1,0 +1,374 @@
+import {
+  Timestamp,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { OperationType, db, handleFirestoreError } from '../firebase';
+import {
+  Question,
+  WorksheetData,
+  WorksheetMeta,
+  WorksheetSection,
+  normalizeSectionsToTen,
+} from '../types/worksheet';
+
+export const LOCAL_SAVED_WORKSHEETS_KEY = 'khmer_worksheet_saved_library';
+const MAX_FIRESTORE_DOC_BYTES = 880_000;
+const WORKSHEETS_COLLECTION = 'worksheets';
+
+export interface SavedWorksheetRecord {
+  id: string;
+  source: 'cloud' | 'local';
+  title: string;
+  docType: string;
+  subject: string;
+  grade: string;
+  questionCount: number;
+  updatedAtMs: number;
+  data: WorksheetData;
+}
+
+function cleanString(value: unknown, maxLen: number): string {
+  return String(value ?? '').slice(0, maxLen);
+}
+
+function sanitizeMeta(meta: WorksheetMeta): WorksheetMeta {
+  const sanitized: WorksheetMeta = {
+    docType: cleanString(meta.docType || 'កិច្ចការផ្ទះ', 120) || 'កិច្ចការផ្ទះ',
+    schoolName: cleanString(meta.schoolName, 200),
+    subject: cleanString(meta.subject, 120),
+    grade: cleanString(meta.grade, 80),
+    duration: cleanString(meta.duration, 80),
+    academicYear: cleanString(meta.academicYear, 80),
+    title: cleanString(meta.title, 300),
+    instructions: cleanString(meta.instructions, 2000),
+    showNationalHeader: meta.showNationalHeader !== false,
+    showStudentBox: meta.showStudentBox !== false,
+    showFooter: meta.showFooter !== false,
+    dateMode: meta.dateMode === 'custom' ? 'custom' : 'auto',
+    includeWeekday: Boolean(meta.includeWeekday),
+  };
+  if (typeof meta.schoolLogo === 'string' && meta.schoolLogo.length > 0) {
+    sanitized.schoolLogo = meta.schoolLogo.slice(0, 350000);
+  }
+  if (typeof meta.footerDateIso === 'string' && meta.footerDateIso.length > 0) {
+    sanitized.footerDateIso = cleanString(meta.footerDateIso, 20);
+  }
+  if (typeof meta.footerLocation === 'string' && meta.footerLocation.length > 0) {
+    sanitized.footerLocation = cleanString(meta.footerLocation, 120);
+  }
+  if (typeof meta.footerWish === 'string') {
+    sanitized.footerWish = cleanString(meta.footerWish, 300);
+  }
+  if (typeof meta.teacherName === 'string' && meta.teacherName.length > 0) {
+    sanitized.teacherName = cleanString(meta.teacherName, 120);
+  }
+  if (typeof meta.teacherSignature === 'string' && meta.teacherSignature.length > 0) {
+    sanitized.teacherSignature = meta.teacherSignature.slice(0, 200000);
+  }
+  if (
+    typeof meta.signatureHeight === 'number' &&
+    Number.isFinite(meta.signatureHeight)
+  ) {
+    sanitized.signatureHeight = Math.round(
+      Math.max(36, Math.min(120, meta.signatureHeight))
+    );
+  }
+  return sanitized;
+}
+
+function sanitizeQuestion(q: Question, idx: number): Question {
+  const clean: Question = {
+    id: cleanString(q.id || `q-${Date.now()}-${idx}`, 128) || `q-${idx}`,
+    type: q.type,
+    points: Number(q.points) || 0,
+    prompt: String(q.prompt ?? ''),
+  };
+  if (q.image) {
+    clean.image = q.image;
+    clean.imageWidth = typeof q.imageWidth === 'number' ? q.imageWidth : 55;
+    if (q.imageCaption) clean.imageCaption = String(q.imageCaption);
+  }
+  if (q.type === 'mcq') {
+    clean.options = Array.isArray(q.options) ? q.options.map((o) => String(o ?? '')) : ['', '', '', ''];
+    clean.correctIndex = typeof q.correctIndex === 'number' ? q.correctIndex : 0;
+    if (q.answerExplanation) clean.answerExplanation = String(q.answerExplanation);
+  } else if (q.type === 'tf') {
+    clean.correctBool = Boolean(q.correctBool);
+    if (q.answerExplanation) clean.answerExplanation = String(q.answerExplanation);
+  } else if (q.type === 'blank') {
+    if (q.answerText) clean.answerText = String(q.answerText);
+  } else if (q.type === 'essay') {
+    clean.spaceStyle = q.spaceStyle || 'lines';
+    clean.spaceHeight = typeof q.spaceHeight === 'number' ? q.spaceHeight : 4;
+    if (q.answerText) clean.answerText = String(q.answerText);
+  }
+  return clean;
+}
+
+function sanitizeSections(sections: WorksheetSection[]): WorksheetSection[] {
+  return sections.slice(0, 30).map((sec, sIdx) => ({
+    id: cleanString(sec.id || `sec-${Date.now()}-${sIdx}`, 128) || `sec-${sIdx}`,
+    title: cleanString(sec.title || `ផ្នែកទី ${sIdx + 1}`, 300),
+    questions: (Array.isArray(sec.questions) ? sec.questions : [])
+      .slice(0, 100)
+      .map((q, qIdx) => sanitizeQuestion(q, qIdx)),
+  }));
+}
+
+function computeDisplayTitle(meta: WorksheetMeta): string {
+  const raw =
+    meta.title.trim() ||
+    [meta.docType.trim(), meta.subject.trim()].filter(Boolean).join(' - ') ||
+    'ឯកសារគ្មានចំណងជើង';
+  return raw.slice(0, 300);
+}
+
+function countQuestions(sections: WorksheetSection[]): number {
+  return sections.reduce((sum, sec) => sum + sec.questions.length, 0);
+}
+
+export function createBlankWorksheet(): WorksheetData {
+  return {
+    meta: {
+      docType: 'កិច្ចការផ្ទះ',
+      schoolName: 'វិទ្យាល័យ ព្រះស៊ីសុវត្ថិ',
+      subject: '',
+      grade: '',
+      duration: '៤៥ នាទី',
+      academicYear: '២០២៦-២០២៧',
+      title: '',
+      instructions: 'ចូរសិស្សានុសិស្សអានសំណួរឱ្យបានច្បាស់លាស់មុននឹងឆ្លើយ។',
+      showNationalHeader: true,
+      showStudentBox: true,
+    },
+    sections: [
+      {
+        id: `sec-${Date.now()}`,
+        title: 'ផ្នែកទី ១',
+        questions: [],
+      },
+    ],
+  };
+}
+
+export function generateSafeWorksheetId(): string {
+  return `ws-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+// ---------- Local Storage Library ----------
+
+export function listLocalWorksheets(): SavedWorksheetRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_SAVED_WORKSHEETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item) => item && item.id && item.data && item.data.meta && Array.isArray(item.data.sections))
+      .map((item) => ({
+        id: String(item.id),
+        source: 'local' as const,
+        title: String(item.title || 'ឯកសារគ្មានចំណងជើង'),
+        docType: String(item.docType || item.data.meta.docType || 'កិច្ចការផ្ទះ'),
+        subject: String(item.subject || item.data.meta.subject || ''),
+        grade: String(item.grade || item.data.meta.grade || ''),
+        questionCount: Number(item.questionCount) || countQuestions(item.data.sections),
+        updatedAtMs: Number(item.updatedAtMs) || Date.now(),
+        data: {
+          meta: sanitizeMeta(item.data.meta),
+          sections: normalizeSectionsToTen(item.data.sections),
+        },
+      }))
+      .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalWorksheet(
+  worksheet: WorksheetData,
+  existingId?: string
+): SavedWorksheetRecord {
+  const existingList = listLocalWorksheets();
+  const id = existingId || generateSafeWorksheetId();
+  const cleanMeta = sanitizeMeta(worksheet.meta);
+  const cleanSections = sanitizeSections(worksheet.sections);
+  const record: SavedWorksheetRecord = {
+    id,
+    source: 'local',
+    title: computeDisplayTitle(cleanMeta),
+    docType: cleanMeta.docType,
+    subject: cleanMeta.subject,
+    grade: cleanMeta.grade,
+    questionCount: countQuestions(cleanSections),
+    updatedAtMs: Date.now(),
+    data: {
+      meta: cleanMeta,
+      sections: cleanSections,
+    },
+  };
+
+  const nextList = [record, ...existingList.filter((item) => item.id !== id)].slice(0, 60);
+  localStorage.setItem(LOCAL_SAVED_WORKSHEETS_KEY, JSON.stringify(nextList));
+  return record;
+}
+
+export function deleteLocalWorksheet(id: string): void {
+  const existingList = listLocalWorksheets();
+  const nextList = existingList.filter((item) => item.id !== id);
+  localStorage.setItem(LOCAL_SAVED_WORKSHEETS_KEY, JSON.stringify(nextList));
+}
+
+// ---------- Cloud Firestore Library ----------
+
+export async function listCloudWorksheets(uid: string): Promise<SavedWorksheetRecord[]> {
+  try {
+    const q = query(
+      collection(db, WORKSHEETS_COLLECTION),
+      where('ownerId', '==', uid),
+      limit(50)
+    );
+    const snapshot = await getDocs(q);
+    const items: SavedWorksheetRecord[] = [];
+    snapshot.forEach((docSnap) => {
+      const d = docSnap.data();
+      if (!d || !d.meta || !Array.isArray(d.sections)) return;
+      const updatedTs = d.updatedAt instanceof Timestamp ? d.updatedAt.toMillis() : Date.now();
+      items.push({
+        id: docSnap.id,
+        source: 'cloud',
+        title: String(d.title || 'ឯកសារគ្មានចំណងជើង'),
+        docType: String(d.docType || d.meta.docType || 'កិច្ចការផ្ទះ'),
+        subject: String(d.subject || d.meta.subject || ''),
+        grade: String(d.grade || d.meta.grade || ''),
+        questionCount: Number(d.questionCount) || countQuestions(d.sections),
+        updatedAtMs: updatedTs,
+        data: {
+          meta: sanitizeMeta(d.meta as WorksheetMeta),
+          sections: normalizeSectionsToTen(d.sections as WorksheetSection[]),
+        },
+      });
+    });
+    return items.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, WORKSHEETS_COLLECTION);
+  }
+}
+
+export async function saveCloudWorksheet(
+  uid: string,
+  worksheet: WorksheetData,
+  existingCloudId?: string
+): Promise<SavedWorksheetRecord> {
+  const cleanMeta = sanitizeMeta(worksheet.meta);
+  const cleanSections = sanitizeSections(worksheet.sections);
+  const title = computeDisplayTitle(cleanMeta);
+  const docType = cleanMeta.docType;
+  const subject = cleanMeta.subject;
+  const grade = cleanMeta.grade;
+  const questionCount = countQuestions(cleanSections);
+
+  const payload = {
+    ownerId: uid,
+    title,
+    docType,
+    subject,
+    grade,
+    questionCount,
+    meta: cleanMeta,
+    sections: cleanSections,
+  };
+
+  const payloadBytes = new Blob([JSON.stringify(payload)]).size;
+  if (payloadBytes > MAX_FIRESTORE_DOC_BYTES) {
+    throw new Error('PAYLOAD_TOO_LARGE');
+  }
+
+  const targetId = existingCloudId || generateSafeWorksheetId();
+  const docPath = `${WORKSHEETS_COLLECTION}/${targetId}`;
+
+  if (existingCloudId) {
+    try {
+      await updateDoc(doc(db, WORKSHEETS_COLLECTION, targetId), {
+        title,
+        docType,
+        subject,
+        grade,
+        questionCount,
+        meta: cleanMeta,
+        sections: cleanSections,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error: unknown) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      if (code === 'not-found') {
+        try {
+          await setDoc(doc(db, WORKSHEETS_COLLECTION, targetId), {
+            ...payload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (createErr) {
+          handleFirestoreError(createErr, OperationType.CREATE, docPath);
+        }
+      } else {
+        handleFirestoreError(error, OperationType.UPDATE, docPath);
+      }
+    }
+  } else {
+    try {
+      await setDoc(doc(db, WORKSHEETS_COLLECTION, targetId), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, docPath);
+    }
+  }
+
+  return {
+    id: targetId,
+    source: 'cloud',
+    title,
+    docType,
+    subject,
+    grade,
+    questionCount,
+    updatedAtMs: Date.now(),
+    data: {
+      meta: cleanMeta,
+      sections: cleanSections,
+    },
+  };
+}
+
+export function upsertCloudListRecord(
+  prev: SavedWorksheetRecord[],
+  record: SavedWorksheetRecord
+): SavedWorksheetRecord[] {
+  return [record, ...prev.filter((item) => item.id !== record.id)].sort(
+    (a, b) => b.updatedAtMs - a.updatedAtMs
+  );
+}
+
+export async function deleteCloudWorksheet(worksheetId: string): Promise<void> {
+  const docPath = `${WORKSHEETS_COLLECTION}/${worksheetId}`;
+  try {
+    await deleteDoc(doc(db, WORKSHEETS_COLLECTION, worksheetId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, docPath);
+  }
+}

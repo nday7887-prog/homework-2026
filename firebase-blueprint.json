@@ -1,0 +1,80 @@
+{
+  "entities": {
+    "Worksheet": {
+      "title": "Worksheet",
+      "description": "A saved Khmer worksheet or exam paper created by a teacher.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the teacher who owns this worksheet.",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title of the saved worksheet.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "docType": {
+          "type": "string",
+          "description": "Document category such as Homework or Exam Paper.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subject": {
+          "type": "string",
+          "description": "Academic subject name.",
+          "maxLength": 120
+        },
+        "grade": {
+          "type": "string",
+          "description": "Grade level.",
+          "maxLength": 80
+        },
+        "questionCount": {
+          "type": "integer",
+          "description": "Total number of questions in the worksheet."
+        },
+        "meta": {
+          "type": "object",
+          "description": "Worksheet header and configuration metadata map."
+        },
+        "sections": {
+          "type": "array",
+          "description": "Ordered list of worksheet sections and questions."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the worksheet was first saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the worksheet was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "docType",
+        "subject",
+        "grade",
+        "questionCount",
+        "meta",
+        "sections",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/worksheets/{worksheetId}": {
+      "schema": {
+        "$ref": "#/entities/Worksheet"
+      },
+      "description": "Private library of saved worksheets and exam papers owned by authenticated teachers."
+    }
+  }
+}

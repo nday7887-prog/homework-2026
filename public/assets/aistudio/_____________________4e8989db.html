@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>កម្មវិធីបង្កើតកិច្ចការផ្ទះ និងវិញ្ញាសាប្រឡង</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts for Khmer -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Moul&family=Siemreap&display=swap" rel="stylesheet">
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- KaTeX for Math Formulas -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Kantumruy Pro"', '"Battambang"', 'sans-serif'],
+            moul: ['"Moul"', 'serif'],
+            battambang: ['"Battambang"', 'serif'],
+            siemreap: ['"Siemreap"', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: 'Kantumruy Pro', 'Battambang', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    .font-moul {
+      font-family: 'Moul', serif;
+    }
+
+    .font-battambang {
+      font-family: 'Battambang', serif;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* A4 Paper Simulation */
+    .a4-sheet {
+      width: 210mm;
+      min-height: 297mm;
+      background: white;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+      padding: 15mm 18mm;
+      margin: 0 auto;
+      position: relative;
+      box-sizing: border-box;
+    }
+
+    /* Responsive Preview Scaling on Small Screens */
+    @media screen and (max-width: 1280px) {
+      .preview-wrapper {
+        overflow-x: auto;
+        padding-bottom: 2rem;
+      }
+    }
+
+    /* Print Styles */
+    @media print {
+      body {
+        background: white !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-container {
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        display: block !important;
+      }
+      .a4-sheet {
+        width: 100% !important;
+        min-height: auto !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .page-break {
+        page-break-before: always;
+      }
+      .avoid-break {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      @page {
+        size: A4 portrait;
+        margin: 14mm 16mm;
+      }
+    }
+
+    /* Writing Lines & Grid for Essay/Math */
+    .answer-lines {
+      background-image: repeating-linear-gradient(transparent, transparent 27px, #94a3b8 28px);
+      line-height: 28px;
+    }
+    .answer-grid {
+      background-size: 20px 20px;
+      background-image: 
+        linear-gradient(to right, #e2e8f0 1px, transparent 1px),
+        linear-gradient(to bottom, #e2e8f0 1px, transparent 1px);
+      border: 1px solid #cbd5e1;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 z-20 no-print">
+    <div class="flex items-center gap-3">
+      <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+        <i data-lucide="file-spreadsheet" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-slate-800 text-base sm:text-lg leading-tight">ប្រព័ន្ធបង្កើតកិច្ចការ និងវិញ្ញាសា</h1>
+        <p class="text-xs text-slate-500 hidden sm:block">រៀបចំកិច្ចការផ្ទះ វិញ្ញាសាប្រឡង លំហាត់បន្ថែម ជាមួយ AI</p>
+      </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- AI Prompt Generator Button -->
+      <button onclick="openModal('prompt-modal')" class="flex items-center gap-1.5 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-xl shadow-sm transition cursor-pointer">
+        <i data-lucide="sparkles" class="w-4 h-4"></i>
+        <span>បង្កើត Prompt AI</span>
+      </button>
+
+      <!-- Import AI Code / HTML File Button -->
+      <button onclick="openModal('import-modal')" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-xl shadow-sm transition cursor-pointer">
+        <i data-lucide="file-up" class="w-4 h-4"></i>
+        <span>នាំចូល AI / HTML</span>
+      </button>
+
+      <!-- Export Editable HTML Button -->
+      <button onclick="exportEditableHTML()" class="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-xl shadow-sm transition cursor-pointer" title="ទាញយកជាឯកសារ HTML ដែលអាចនាំចូលមកកែសម្រួលវិញបាន">
+        <i data-lucide="code-2" class="w-4 h-4"></i>
+        <span class="hidden md:inline">ទាញយក HTML</span>
+      </button>
+
+      <!-- Print / Save PDF Button -->
+      <button onclick="printWorksheet()" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer">
+        <i data-lucide="printer" class="w-4 h-4"></i>
+        <span>បោះពុម្ព / PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mobile View Switcher -->
+  <div class="lg:hidden flex border-b border-slate-200 bg-white no-print shrink-0">
+    <button id="tab-btn-editor" onclick="switchMobileTab('editor')" class="flex-1 py-2.5 text-sm font-semibold text-indigo-600 border-b-2 border-indigo-600 flex items-center justify-center gap-2">
+      <i data-lucide="edit-3" class="w-4 h-4"></i> កែសម្រួលសំណួរ
+    </button>
+    <button id="tab-btn-preview" onclick="switchMobileTab('preview')" class="flex-1 py-2.5 text-sm font-medium text-slate-500 flex items-center justify-center gap-2">
+      <i data-lucide="eye" class="w-4 h-4"></i> មើលទម្រង់ A4
+    </button>
+  </div>
+
+  <!-- Main Workspace Split View -->
+  <main class="flex-1 flex overflow-hidden relative">
+    
+    <!-- LEFT PANEL: Editor Controls -->
+    <section id="editor-panel" class="w-full lg:w-[46%] xl:w-[44%] bg-white border-r border-slate-200 flex flex-col h-full overflow-hidden no-print">
+      
+      <!-- Editor Sub-toolbar -->
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">ផ្នែកកែសម្រួល</span>
+          <span id="total-score-badge" class="bg-indigo-100 text-indigo-700 text-xs font-bold px-2 py-0.5 rounded-full">ពិន្ទុសរុប៖ ០</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="resetToSample()" class="text-xs text-slate-600 hover:text-indigo-600 flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-200/60 transition" title="ផ្ទុកគំរូដើមឡើងវិញ">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> គំរូដើម
+          </button>
+          <button onclick="clearAllQuestions()" class="text-xs text-rose-600 hover:bg-rose-50 flex items-center gap-1 px-2 py-1 rounded-lg transition" title="លុបសំណួរទាំងអស់">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> សម្អាត
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Editor Form -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-5" id="editor-scroll-area">
+        
+        <!-- Document Metadata Card -->
+        <div class="bg-slate-50/80 border border-slate-200 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between cursor-pointer" onclick="toggleMetaCollapse()">
+            <h2 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+              <i data-lucide="settings-2" class="w-4 h-4 text-indigo-600"></i>
+              ព័ត៌មានក្បាលទំព័រ (Header Settings)
+            </h2>
+            <i id="meta-chevron" data-lucide="chevron-up" class="w-4 h-4 text-slate-500"></i>
+          </div>
+
+          <div id="meta-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">ប្រភេទឯកសារ</label>
+              <select id="doc-type" onchange="updateMeta('docType', this.value)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none">
+                <option value="កិច្ចការផ្ទះ">កិច្ចការផ្ទះ (Homework)</option>
+                <option value="វិញ្ញាសាប្រឡង">វិញ្ញាសាប្រឡង (Exam Paper)</option>
+                <option value="លំហាត់បន្ថែម">លំហាត់បន្ថែម (Extra Practice)</option>
+                <option value="កិច្ចការស្រាវជ្រាវ">កិច្ចការស្រាវជ្រាវ (Assignment)</option>
+                <option value="តេស្តប្រចាំខែ">តេស្តប្រចាំខែ (Monthly Test)</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">ឈ្មោះសាលារៀន / គ្រឹះស្ថាន</label>
+              <input type="text" id="school-name" oninput="updateMeta('schoolName', this.value)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" placeholder="ឧ. វិទ្យាល័យ ព្រះស៊ីសុវត្ថិ">
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">មុខវិជ្ជា</label>
+              <input type="text" id="subject-name" oninput="updateMeta('subject', this.value)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" placeholder="ឧ. គណិតវិទ្យា">
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">កម្រិតថ្នាក់</label>
+              <input type="text" id="grade-level" oninput="updateMeta('grade', this.value)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" placeholder="ឧ. ថ្នាក់ទី ៩">
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">រយៈពេល</label>
+              <input type="text" id="duration-text" oninput="updateMeta('duration', this.value)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" placeholder="ឧ. ៦០ នាទី">
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">ឆ្នាំសិក្សា / កាលបរិច្ឆេទ</label>
+              <input type="text" id="academic-year" oninput="updateMeta('academicYear', this.value)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" placeholder="ឧ. ២០២៦-២០២៧">
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium text-slate-600 mb-1">ចំណងជើងមេរៀន / ប្រធានបទ</label>
+              <input type="text" id="topic-title" oninput="updateMeta('title', this.value)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" placeholder="ឧ. មេរៀនទី១៖ សមីការដឺក្រេទី២">
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium text-slate-600 mb-1">សេចក្តីណែនាំផ្សេងៗ (ស្រេចចិត្ត)</label>
+              <input type="text" id="instructions-text" oninput="updateMeta('instructions', this.value)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" placeholder="ឧ. ចូរអានសំណួរឱ្យបានច្បាស់លាស់មុននឹងឆ្លើយ។">
+            </div>
+
+            <div class="sm:col-span-2 flex flex-wrap items-center gap-4 pt-1">
+              <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" id="show-national-header" onchange="updateMeta('showNationalHeader', this.checked)" class="rounded text-indigo-600 focus:ring-indigo-500">
+                <span>បង្ហាញបាវចនាជាតិ (ព្រះរាជាណាចក្រកម្ពុជា...)</span>
+              </label>
+              <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" id="show-student-box" onchange="updateMeta('showStudentBox', this.checked)" class="rounded text-indigo-600 focus:ring-indigo-500">
+                <span>បង្ហាញប្រអប់ឈ្មោះសិស្ស និងពិន្ទុ</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sections & Questions List -->
+        <div id="sections-editor-list" class="space-y-4">
+          <!-- Dynamically populated -->
+        </div>
+
+        <!-- Add Section Button -->
+        <div class="pt-2 pb-8">
+          <button onclick="addSection()" class="w-full py-3 border-2 border-dashed border-indigo-300 hover:border-indigo-500 bg-indigo-50/50 hover:bg-indigo-50 text-indigo-700 font-semibold text-sm rounded-2xl flex items-center justify-center gap-2 transition cursor-pointer">
+            <i data-lucide="folder-plus" class="w-4 h-4"></i>
+            <span>បន្ថែមផ្នែកថ្មី (Add Section)</span>
+          </button>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL: Live A4 Preview -->
+    <section id="preview-panel" class="hidden lg:flex flex-1 bg-slate-200/80 flex-col h-full overflow-hidden print-container">
+      
+      <!-- Preview Toolbar -->
+      <div class="bg-white/90 backdrop-blur border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 no-print">
+        <div class="flex items-center gap-3">
+          <span class="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+            <i data-lucide="file-check-2" class="w-4 h-4 text-emerald-600"></i>
+            ទម្រង់ក្រដាស A4
+          </span>
+          
+          <!-- Answer Key Toggle -->
+          <label class="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200/70 px-3 py-1.5 rounded-xl cursor-pointer transition border border-slate-200">
+            <input type="checkbox" id="toggle-answer-key" onchange="toggleAnswerKey(this.checked)" class="rounded text-emerald-600 focus:ring-emerald-500">
+            <span class="text-xs font-semibold text-slate-700">បង្ហាញអត្រាកំណែ / ចម្លើយ</span>
+          </label>
+        </div>
+
+        <!-- Zoom Controls -->
+        <div class="flex items-center gap-1.5">
+          <button onclick="adjustZoom(-0.1)" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600" title="បង្រួម">
+            <i data-lucide="zoom-out" class="w-4 h-4"></i>
+          </button>
+          <span id="zoom-label" class="text-xs font-medium text-slate-600 w-12 text-center">100%</span>
+          <button onclick="adjustZoom(0.1)" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600" title="ពង្រីក">
+            <i data-lucide="zoom-in" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- A4 Scroll Container -->
+      <div class="flex-1 overflow-auto p-4 sm:p-8 preview-wrapper print-container" id="preview-scroll-area">
+        <div id="a4-zoom-wrapper" class="transition-transform origin-top print-container">
+          <div id="a4-document" class="a4-sheet font-battambang text-slate-900 text-[14px] leading-relaxed">
+            <!-- Rendered A4 Content goes here -->
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: AI PROMPT GENERATOR                                          -->
+  <!-- ===================================================================== -->
+  <div id="prompt-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-violet-50 to-indigo-50">
+        <div class="flex items-center gap-2.5">
+          <div class="bg-indigo-600 text-white p-2 rounded-xl">
+            <i data-lucide="sparkles" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-slate-800 text-base">បង្កើតគំរូ Prompt សម្រាប់ឱ្យ AI បង្កើតសំណួរ</h3>
+            <p class="text-xs text-slate-500">បំពេញព័ត៌មានខាងក្រោម រួច Copy ទៅដាក់ក្នុង ChatGPT, Gemini ឬ Claude</p>
+          </div>
+        </div>
+        <button onclick="closeModal('prompt-modal')" class="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">ប្រភេទកិច្ចការ</label>
+            <select id="ai-doc-type" onchange="generateAIPromptText()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="កិច្ចការផ្ទះ">កិច្ចការផ្ទះ</option>
+              <option value="វិញ្ញាសាប្រឡង">វិញ្ញាសាប្រឡង</option>
+              <option value="លំហាត់បន្ថែម">លំហាត់បន្ថែម</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">មុខវិជ្ជា និងកម្រិតថ្នាក់</label>
+            <input type="text" id="ai-subject" oninput="generateAIPromptText()" value="គណិតវិទ្យា ថ្នាក់ទី៩" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">ប្រធានបទ / មេរៀនដែលចង់ឱ្យ AI ចេញសំណួរ</label>
+            <input type="text" id="ai-topic" oninput="generateAIPromptText()" value="សមីការដឺក្រេទី២ មានមួយអញ្ញាត និងចំណោទ" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">កម្រិតលំបាក</label>
+            <select id="ai-difficulty" onchange="generateAIPromptText()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="ងាយស្រួល (កម្រិតមូលដ្ឋាន)">ងាយស្រួល (កម្រិតមូលដ្ឋាន)</option>
+              <option value="មធ្យម (ស្តង់ដារកម្មវិធីសិក្សា)" selected>មធ្យម (ស្តង់ដារកម្មវិធីសិក្សា)</option>
+              <option value="លំបាក (សម្រាប់សិស្សពូកែ)">លំបាក (សម្រាប់សិស្សពូកែ)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">ចំនួនសំណួរតាមប្រភេទ</label>
+            <input type="text" id="ai-counts" oninput="generateAIPromptText()" value="ពហុជ្រើសរើស ៤សំណួរ, ត្រូវ/ខុស ៣សំណួរ, បំពេញចន្លោះ ៣សំណួរ, លំហាត់ដោះស្រាយ ២សំណួរ" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-bold text-indigo-700">អត្ថបទ Prompt ត្រៀមរួចរាល់សម្រាប់ Copy៖</label>
+            <button onclick="copyPromptToClipboard()" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>ចម្លង Prompt (Copy)</span>
+            </button>
+          </div>
+          <textarea id="ai-prompt-output" rows="10" readonly class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs font-mono text-slate-800 focus:outline-none leading-relaxed"></textarea>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+        <span class="text-xs text-slate-500">បន្ទាប់ពី AI ឆ្លើយតប សូម Copy កូដរបស់ AI មកដាក់ក្នុងប៊ូតុង <b>«នាំចូល AI / HTML»</b></span>
+        <button onclick="closeModal('prompt-modal')" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold rounded-xl">បិទ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: IMPORT FROM AI OR EDITABLE HTML FILE                         -->
+  <!-- ===================================================================== -->
+  <div id="import-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-emerald-50">
+        <div class="flex items-center gap-2.5">
+          <div class="bg-emerald-600 text-white p-2 rounded-xl">
+            <i data-lucide="file-up" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-slate-800 text-base">នាំចូលទិន្នន័យពី AI ឬ ឯកសារ HTML</h3>
+            <p class="text-xs text-slate-500">បិទភ្ជាប់កូដដែល AI បានបង្កើត ឬជ្រើសរើសឯកសារ .html ដែលធ្លាប់ទាញយក</p>
+          </div>
+        </div>
+        <button onclick="closeModal('import-modal')" class="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Upload .html file -->
+        <div class="border-2 border-dashed border-emerald-300 bg-emerald-50/40 rounded-2xl p-4 text-center">
+          <p class="text-xs font-semibold text-slate-700 mb-2">ជម្រើសទី ១៖ បើកឯកសារ .html ដែលធ្លាប់បានទាញយកពីកម្មវិធីនេះ</p>
+          <label class="inline-flex items-center gap-2 bg-white border border-emerald-500 text-emerald-700 hover:bg-emerald-50 font-semibold text-xs px-4 py-2 rounded-xl cursor-pointer shadow-sm transition">
+            <i data-lucide="folder-open" class="w-4 h-4"></i>
+            <span>ជ្រើសរើសឯកសារ (.html / .json)</span>
+            <input type="file" id="html-file-input" accept=".html,.htm,.json,.txt" onchange="handleFileUpload(event)" class="hidden">
+          </label>
+        </div>
+
+        <div class="relative flex py-1 items-center">
+          <div class="flex-grow border-t border-slate-200"></div>
+          <span class="flex-shrink mx-3 text-xs text-slate-400 font-medium">ឬ</span>
+          <div class="flex-grow border-t border-slate-200"></div>
+        </div>
+
+        <!-- Paste AI Code -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">ជម្រើសទី ២៖ បិទភ្ជាប់ (Paste) កូដ HTML ឬ JSON ដែល AI បានបង្កើត</label>
+          <textarea id="ai-import-textarea" rows="8" placeholder="បិទភ្ជាប់កូដ HTML ឬ JSON ពី ChatGPT / Gemini / Claude នៅទីនេះ..." class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs font-mono text-slate-800 focus:border-emerald-500 focus:outline-none"></textarea>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button onclick="closeModal('import-modal')" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold rounded-xl">បោះបង់</button>
+        <button onclick="processPastedImport()" class="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm cursor-pointer">
+          <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+          <span>នាំចូល និងបង្ហាញក្នុងកម្មវិធី</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT APPLICATION LOGIC                                          -->
+  <!-- ===================================================================== -->
+  <script>
+    // Khmer Numeral Converter
+    const khmerDigits = ['០', '១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩'];
+    const khmerRoman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+    const khmerLetters = ['ក', 'ខ', 'គ', 'ឃ', 'ង', 'ច'];
+
+    function toKhmerNum(num) {
+      return String(num).split('').map(d => /\d/.test(d) ? khmerDigits[parseInt(d)] : d).join('');
+    }
+
+    // Default Sample Worksheet Data
+    function getSampleData() {
+      return {
+        meta: {
+          docType: "កិច្ចការផ្ទះ",
+          schoolName: "វិទ្យាល័យ ព្រះស៊ីសុវត្ថិ",
+          subject: "គណិតវិទ្យា",
+          grade: "ថ្នាក់ទី ៩",
+          duration: "៤៥ នាទី",
+          academicYear: "២០២៦-២០២៧",
+          title: "មេរៀនទី៣៖ សមីការដឺក្រេទី២ មានមួយអញ្ញាត",
+          instructions: "ចូរសិស្សានុសិស្សធ្វើលំហាត់ខាងក្រោមឱ្យបានត្រឹមត្រូវ និងបង្ហាញរបៀបដោះស្រាយឱ្យបានច្បាស់លាស់។",
+          showNationalHeader: true,
+          showStudentBox: true
+        },
+        sections: [
+          {
+            id: "sec-1",
+            title: "សំណួរពហុជ្រើសរើស (ចូរគូសសញ្ញា ✓ លើចម្លើយដែលត្រឹមត្រូវតែមួយគត់)",
+            questions: [
+              {
+                id: "q-101",
+                type: "mcq",
+                points: 2,
+                prompt: "តើសមីការមួយណាខាងក្រោមជាសមីការដឺក្រេទី២ មានមួយអញ្ញាត?",
+                options: [
+                  "$2x + 5 = 0$",
+                  "$x^2 - 4x + 3 = 0$",
+                  "$x^3 + 2x - 1 = 0$",
+                  "$x + y = 7$"
+                ],
+                correctIndex: 1,
+                answerExplanation: "សមីការដឺក្រេទី២ មានទម្រង់ទូទៅ $ax^2 + bx + c = 0$ ($a \\neq 0$) គឺ $x^2 - 4x + 3 = 0$។"
+              },
+              {
+                id: "q-102",
+                type: "mcq",
+                points: 2,
+                prompt: "ឌីសគ្រីមីណង់ $\\Delta$ នៃសមីការ $x^2 - 5x + 6 = 0$ ស្មើនឹងប៉ុន្មាន?",
+                options: [
+                  "$\\Delta = 1$",
+                  "$\\Delta = 25$",
+                  "$\\Delta = 49$",
+                  "$\\Delta = -1$"
+                ],
+                correctIndex: 0,
+                answerExplanation: "$\\Delta = b^2 - 4ac = (-5)^2 - 4(1)(6) = 25 - 24 = 1$។"
+              }
+            ]
+          },
+          {
+            id: "sec-2",
+            title: "សំណួរត្រូវ ឬ ខុស (ចូរគូសសញ្ញា ✓ ក្នុងប្រអប់ ត្រូវ ឬ ខុស)",
+            questions: [
+              {
+                id: "q-201",
+                type: "tf",
+                points: 2,
+                prompt: "ប្រសិនបើ $\\Delta < 0$ នោះសមីការដឺក្រេទី២ គ្មានឫសពិតទេ។",
+                correctBool: true,
+                answerExplanation: "ត្រូវ ព្រោះនៅពេល $\\Delta < 0$ សមីការគ្មានឫសក្នុងសំណុំចំនួនពិត $\\mathbb{R}$ ឡើយ។"
+              },
+              {
+                id: "q-202",
+                type: "tf",
+                points: 2,
+                prompt: "សមីការ $x^2 - 9 = 0$ មានឫសតែមួយគត់គឺ $x = 3$។",
+                correctBool: false,
+                answerExplanation: "ខុស ព្រោះ $x^2 = 9 \\Rightarrow x = 3$ ឬ $x = -3$ (មានឫសពីរផ្សេងគ្នា)។"
+              }
+            ]
+          },
+          {
+            id: "sec-3",
+            title: "ចូរបំពេញចន្លោះខាងក្រោមឱ្យបានត្រឹមត្រូវ",
+            questions: [
+              {
+                id: "q-301",
+                type: "blank",
+                points: 2,
+                prompt: "ផលបូកឫសទាំងពីរនៃសមីការ $ax^2 + bx + c = 0$ កំណត់ដោយរូបមន្ត $S = x_1 + x_2 =$ .................... និងផលគុណឫស $P = x_1 \\cdot x_2 =$ ....................។",
+                answerText: "$-\\frac{b}{a}$ និង $\\frac{c}{a}$"
+              }
+            ]
+          },
+          {
+            id: "sec-4",
+            title: "លំហាត់ដោះស្រាយ",
+            questions: [
+              {
+                id: "q-401",
+                type: "essay",
+                points: 5,
+                prompt: "ដោះស្រាយសមីការដឺក្រេទី២ ខាងក្រោមតាមរូបមន្តឌីសគ្រីមីណង់៖\nក) $x^2 - 7x + 10 = 0$\nខ) $2x^2 + 3x - 2 = 0$",
+                spaceStyle: "lines",
+                spaceHeight: 5,
+                answerText: "ក) $\\Delta = (-7)^2 - 4(1)(10) = 9 > 0 \\Rightarrow x_1 = 5, x_2 = 2$\nខ) $\\Delta = 3^2 - 4(2)(-2) = 25 > 0 \\Rightarrow x_1 = \\frac{1}{2}, x_2 = -2$"
+              },
+              {
+                id: "q-402",
+                type: "essay",
+                points: 5,
+                prompt: "ចំណោទ៖ ចតុកោណកែងមួយមានបណ្តោយវែងជាងទទឹង $3\\text{m}$ និងមានផ្ទៃក្រឡាស្មើនឹង $28\\text{m}^2$។ ចូរគណនាវិមាត្រ (បណ្តោយ និងទទឹង) នៃចតុកោណកែងនេះ។",
+                spaceStyle: "grid",
+                spaceHeight: 5,
+                answerText: "តាង $x$ ជាទទឹង ($x > 0$) នោះបណ្តោយគឺ $x + 3$។\nគេបានសមីការ៖ $x(x + 3) = 28 \\Leftrightarrow x^2 + 3x - 28 = 0$\nដោះស្រាយសមីការបាន $x = 4$ (យក) និង $x = -7$ (មិនយក)។\nដូចនេះ ទទឹងស្មើ $4\\text{m}$ និងបណ្តោយស្មើ $7\\text{m}$។"
+              }
+            ]
+          }
+        ]
+      };
+    }
+
+    // Global State
+    let worksheetState = getSampleData();
+    let showAnswerKey = false;
+    let currentZoom = 1.0;
+    let metaCollapsed = false;
+
+    // Initialize Application
+    window.onload = function () {
+      try {
+        const saved = localStorage.getItem('khmer_worksheet_autosave');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.meta && Array.isArray(parsed.sections)) {
+            worksheetState = parsed;
+          }
+        }
+      } catch (e) {
+        console.warn("Autosave load skipped:", e);
+      }
+
+      syncMetaInputs();
+      renderEditor();
+      renderPreview();
+      generateAIPromptText();
+      lucide.createIcons();
+    };
+
+    // Save state to localStorage automatically
+    function saveState() {
+      try {
+        localStorage.setItem('khmer_worksheet_autosave', JSON.stringify(worksheetState));
+      } catch (e) {}
+    }
+
+    // Toast Notification Helper
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgColor = type === 'error' ? 'bg-rose-600' : (type === 'info' ? 'bg-indigo-600' : 'bg-emerald-600');
+      toast.className = `${bgColor} text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2 pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // Sync Metadata Inputs from State
+    function syncMetaInputs() {
+      const m = worksheetState.meta;
+      document.getElementById('doc-type').value = m.docType || 'កិច្ចការផ្ទះ';
+      document.getElementById('school-name').value = m.schoolName || '';
+      document.getElementById('subject-name').value = m.subject || '';
+      document.getElementById('grade-level').value = m.grade || '';
+      document.getElementById('duration-text').value = m.duration || '';
+      document.getElementById('academic-year').value = m.academicYear || '';
+      document.getElementById('topic-title').value = m.title || '';
+      document.getElementById('instructions-text').value = m.instructions || '';
+      document.getElementById('show-national-header').checked = m.showNationalHeader !== false;
+      document.getElementById('show-student-box').checked = m.showStudentBox !== false;
+    }
+
+    function updateMeta(key, value) {
+      worksheetState.meta[key] = value;
+      saveState();
+      renderPreview();
+    }
+
+    function toggleMetaCollapse() {
+      metaCollapsed = !metaCollapsed;
+      const fields = document.getElementById('meta-fields');
+      const chevron = document.getElementById('meta-chevron');
+      if (metaCollapsed) {
+        fields.classList.add('hidden');
+        chevron.setAttribute('data-lucide', 'chevron-down');
+      } else {
+        fields.classList.remove('hidden');
+        chevron.setAttribute('data-lucide', 'chevron-up');
+      }
+      lucide.createIcons();
+    }
+
+    // Calculate Total Score
+    function calculateTotalScore() {
+      let total = 0;
+      worksheetState.sections.forEach(sec => {
+        sec.questions.forEach(q => {
+          total += Number(q.points) || 0;
+        });
+      });
+      return total;
+    }
+
+    // Escape HTML for safe input rendering
+    function escapeAttr(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    // =========================================================================
+    // RENDER LEFT EDITOR
+    // =========================================================================
+    function renderEditor() {
+      const container = document.getElementById('sections-editor-list');
+      container.innerHTML = '';
+
+      worksheetState.sections.forEach((sec, sIdx) => {
+        const secEl = document.createElement('div');
+        secEl.className = 'bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden';
+
+        let questionsHtml = '';
+        sec.questions.forEach((q, qIdx) => {
+          questionsHtml += renderQuestionEditorCard(sIdx, qIdx, q);
+        });
+
+        secEl.innerHTML = `
+          <div class="bg-indigo-50/70 px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-1">
+              <span class="bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded-lg shrink-0">ផ្នែក ${khmerRoman[sIdx] || (sIdx + 1)}</span>
+              <input type="text" value="${escapeAttr(sec.title)}" oninput="updateSectionTitle(${sIdx}, this.value)" class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none" placeholder="ចំណងជើងផ្នែក...">
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${sIdx > 0 ? `<button onclick="moveSection(${sIdx}, -1)" class="p-1.5 text-slate-500 hover:text-indigo-600 rounded-lg hover:bg-white" title="រំកិលឡើង"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>` : ''}
+              ${sIdx < worksheetState.sections.length - 1 ? `<button onclick="moveSection(${sIdx}, 1)" class="p-1.5 text-slate-500 hover:text-indigo-600 rounded-lg hover:bg-white" title="រំកិលចុះ"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>` : ''}
+              <button onclick="deleteSection(${sIdx})" class="p-1.5 text-rose-500 hover:bg-rose-100 rounded-lg" title="លុបផ្នែកនេះ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+
+          <div class="p-3 space-y-3 bg-slate-50/30">
+            ${questionsHtml}
+            
+            <!-- Add Question Toolbar -->
+            <div class="pt-2 flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-semibold text-slate-500 mr-1">+ បន្ថែមសំណួរ៖</span>
+              <button onclick="addQuestion(${sIdx}, 'mcq')" class="text-xs bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1.5 rounded-xl font-medium transition cursor-pointer">+ ពហុជ្រើសរើស</button>
+              <button onclick="addQuestion(${sIdx}, 'tf')" class="text-xs bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1.5 rounded-xl font-medium transition cursor-pointer">+ ត្រូវ/ខុស</button>
+              <button onclick="addQuestion(${sIdx}, 'blank')" class="text-xs bg-white hover:bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1.5 rounded-xl font-medium transition cursor-pointer">+ បំពេញចន្លោះ</button>
+              <button onclick="addQuestion(${sIdx}, 'essay')" class="text-xs bg-white hover:bg-violet-50 text-violet-700 border border-violet-200 px-2.5 py-1.5 rounded-xl font-medium transition cursor-pointer">+ សរសេរ/លំហាត់</button>
+            </div>
+          </div>
+        `;
+        container.appendChild(secEl);
+      });
+
+      const totalScore = calculateTotalScore();
+      document.getElementById('total-score-badge').textContent = `ពិន្ទុសរុប៖ ${toKhmerNum(totalScore)}`;
+      lucide.createIcons();
+    }
+
+    function renderQuestionEditorCard(sIdx, qIdx, q) {
+      const typeBadges = {
+        mcq: { label: 'ពហុជ្រើសរើស', color: 'bg-indigo-100 text-indigo-700' },
+        tf: { label: 'ត្រូវ / ខុស', color: 'bg-emerald-100 text-emerald-700' },
+        blank: { label: 'បំពេញចន្លោះ', color: 'bg-amber-100 text-amber-700' },
+        essay: { label: 'សរសេរ / លំហាត់', color: 'bg-violet-100 text-violet-700' }
+      };
+      const badge = typeBadges[q.type] || typeBadges.essay;
+
+      let specificFields = '';
+
+      if (q.type === 'mcq') {
+        const opts = q.options || ['', '', '', ''];
+        specificFields = `
+          <div class="space-y-1.5 mt-2">
+            <label class="block text-[11px] font-semibold text-slate-500">ជម្រើសចម្លើយ (ចុចរង្វង់ខាងឆ្វេងដើម្បីកំណត់ចម្លើយត្រូវ)៖</label>
+            ${opts.map((opt, oIdx) => `
+              <div class="flex items-center gap-2">
+                <input type="radio" name="mcq-${sIdx}-${qIdx}" ${q.correctIndex === oIdx ? 'checked' : ''} onchange="updateQuestionField(${sIdx}, ${qIdx}, 'correctIndex', ${oIdx})" class="text-emerald-600 focus:ring-emerald-500 cursor-pointer" title="ចម្លើយត្រឹមត្រូវ">
+                <span class="text-xs font-bold text-slate-600 w-4">${khmerLetters[oIdx] || oIdx}.</span>
+                <input type="text" value="${escapeAttr(opt)}" oninput="updateMcqOption(${sIdx}, ${qIdx}, ${oIdx}, this.value)" class="flex-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs focus:border-indigo-500 focus:outline-none" placeholder="ជម្រើស ${khmerLetters[oIdx]}...">
+              </div>
+            `).join('')}
+            <div class="pt-1">
+              <input type="text" value="${escapeAttr(q.answerExplanation || '')}" oninput="updateQuestionField(${sIdx}, ${qIdx}, 'answerExplanation', this.value)" class="w-full rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 py-1 text-xs text-slate-700 focus:outline-none" placeholder="ការពន្យល់ចម្លើយ (សម្រាប់អត្រាកំណែ - ស្រេចចិត្ត)">
+            </div>
+          </div>
+        `;
+      } else if (q.type === 'tf') {
+        specificFields = `
+          <div class="mt-2 flex flex-wrap items-center gap-4 bg-slate-50 p-2 rounded-xl border border-slate-200">
+            <span class="text-xs font-semibold text-slate-600">ចម្លើយត្រឹមត្រូវ៖</span>
+            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 cursor-pointer">
+              <input type="radio" name="tf-${sIdx}-${qIdx}" ${q.correctBool === true ? 'checked' : ''} onchange="updateQuestionField(${sIdx}, ${qIdx}, 'correctBool', true)"> ត្រូវ (True)
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 cursor-pointer">
+              <input type="radio" name="tf-${sIdx}-${qIdx}" ${q.correctBool === false ? 'checked' : ''} onchange="updateQuestionField(${sIdx}, ${qIdx}, 'correctBool', false)"> ខុស (False)
+            </label>
+          </div>
+          <div class="pt-1.5">
+            <input type="text" value="${escapeAttr(q.answerExplanation || '')}" oninput="updateQuestionField(${sIdx}, ${qIdx}, 'answerExplanation', this.value)" class="w-full rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 py-1 text-xs text-slate-700 focus:outline-none" placeholder="ការពន្យល់បន្ថែម (សម្រាប់អត្រាកំណែ)">
+          </div>
+        `;
+      } else if (q.type === 'blank') {
+        specificFields = `
+          <div class="mt-2">
+            <label class="block text-[11px] font-semibold text-emerald-700 mb-1">ចម្លើយសម្រាប់បំពេញចន្លោះ (អត្រាកំណែ)៖</label>
+            <input type="text" value="${escapeAttr(q.answerText || '')}" oninput="updateQuestionField(${sIdx}, ${qIdx}, 'answerText', this.value)" class="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-2.5 py-1.5 text-xs focus:outline-none" placeholder="បញ្ចូលចម្លើយត្រឹមត្រូវ...">
+          </div>
+        `;
+      } else if (q.type === 'essay') {
+        specificFields = `
+          <div class="mt-2 grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">ទម្រង់កន្លែងសរសេរចម្លើយ</label>
+              <select onchange="updateQuestionField(${sIdx}, ${qIdx}, 'spaceStyle', this.value)" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs">
+                <option value="lines" ${q.spaceStyle === 'lines' ? 'selected' : ''}>បន្ទាត់សរសេរ (Lines)</option>
+                <option value="grid" ${q.spaceStyle === 'grid' ? 'selected' : ''}>ក្រឡាការ៉េ (Grid)</option>
+                <option value="blank" ${q.spaceStyle === 'blank' ? 'selected' : ''}>ចន្លោះទទេ (Blank Box)</option>
+                <option value="none" ${q.spaceStyle === 'none' ? 'selected' : ''}>មិនបង្ហាញប្រអប់</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">កម្ពស់ប្រអប់ចម្លើយ (បន្ទាត់)</label>
+              <input type="number" min="1" max="20" value="${q.spaceHeight || 4}" oninput="updateQuestionField(${sIdx}, ${qIdx}, 'spaceHeight', parseInt(this.value) || 3)" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs">
+            </div>
+          </div>
+          <div class="mt-2">
+            <label class="block text-[11px] font-semibold text-emerald-700 mb-1">អត្រាកំណែ / ដំណោះស្រាយគំរូ៖</label>
+            <textarea rows="2" oninput="updateQuestionField(${sIdx}, ${qIdx}, 'answerText', this.value)" class="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-2.5 py-1.5 text-xs focus:outline-none" placeholder="សរសេរដំណោះស្រាយ ឬចម្លើយគំរូ...">${escapeHtml(q.answerText || '')}</textarea>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-xs">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-700">សំណួរទី ${toKhmerNum(qIdx + 1)}</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${badge.color}">${badge.label}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <div class="flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-lg">
+                <span class="text-[11px] text-slate-500">ពិន្ទុ៖</span>
+                <input type="number" min="0" step="0.5" value="${q.points || 0}" oninput="updateQuestionField(${sIdx}, ${qIdx}, 'points', parseFloat(this.value) || 0)" class="w-11 bg-transparent text-xs font-bold text-slate-800 text-center focus:outline-none">
+              </div>
+              ${qIdx > 0 ? `<button onclick="moveQuestion(${sIdx}, ${qIdx}, -1)" class="p-1 text-slate-400 hover:text-indigo-600" title="ឡើងលើ"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>` : ''}
+              ${qIdx < worksheetState.sections[sIdx].questions.length - 1 ? `<button onclick="moveQuestion(${sIdx}, ${qIdx}, 1)" class="p-1 text-slate-400 hover:text-indigo-600" title="ចុះក្រោម"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>` : ''}
+              <button onclick="deleteQuestion(${sIdx}, ${qIdx})" class="p-1 text-rose-400 hover:text-rose-600" title="លុបសំណួរ"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+
+          <textarea rows="2" oninput="updateQuestionField(${sIdx}, ${qIdx}, 'prompt', this.value)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm text-slate-800 focus:border-indigo-500 focus:outline-none" placeholder="សរសេរប្រធានសំណួរនៅទីនេះ... (អាចប្រើរូបមន្តគណិតវិទ្យា $x^2$)">${escapeHtml(q.prompt)}</textarea>
+          
+          ${specificFields}
+        </div>
+      `;
+    }
+
+    // Editor Actions
+    function addSection() {
+      worksheetState.sections.push({
+        id: 'sec-' + Date.now(),
+        title: "ផ្នែកថ្មី (ចូរឆ្លើយសំណួរខាងក្រោម)",
+        questions: []
+      });
+      saveState();
+      renderEditor();
+      renderPreview();
+    }
+
+    function updateSectionTitle(sIdx, val) {
+      worksheetState.sections[sIdx].title = val;
+      saveState();
+      renderPreview();
+    }
+
+    function moveSection(sIdx, dir) {
+      const target = sIdx + dir;
+      if (target < 0 || target >= worksheetState.sections.length) return;
+      const temp = worksheetState.sections[sIdx];
+      worksheetState.sections[sIdx] = worksheetState.sections[target];
+      worksheetState.sections[target] = temp;
+      saveState();
+      renderEditor();
+      renderPreview();
+    }
+
+    function deleteSection(sIdx) {
+      worksheetState.sections.splice(sIdx, 1);
+      saveState();
+      renderEditor();
+      renderPreview();
+    }
+
+    function addQuestion(sIdx, type) {
+      const base = {
+        id: 'q-' + Date.now(),
+        type: type,
+        points: type === 'essay' ? 5 : 2,
+        prompt: ""
+      };
+      if (type === 'mcq') {
+        base.options = ["ចម្លើយ ក", "ចម្លើយ ខ", "ចម្លើយ គ", "ចម្លើយ ឃ"];
+        base.correctIndex = 0;
+        base.answerExplanation = "";
+      } else if (type === 'tf') {
+        base.correctBool = true;
+        base.answerExplanation = "";
+      } else if (type === 'blank') {
+        base.prompt = "ចូរបំពេញពាក្យ ៖ ........................................ ។";
+        base.answerText = "";
+      } else if (type === 'essay') {
+        base.spaceStyle = "lines";
+        base.spaceHeight = 4;
+        base.answerText = "";
+      }
+      worksheetState.sections[sIdx].questions.push(base);
+      saveState();
+      renderEditor();
+      renderPreview();
+    }
+
+    function updateQuestionField(sIdx, qIdx, field, value) {
+      worksheetState.sections[sIdx].questions[qIdx][field] = value;
+      if (field === 'points') {
+        document.getElementById('total-score-badge').textContent = `ពិន្ទុសរុប៖ ${toKhmerNum(calculateTotalScore())}`;
+      }
+      saveState();
+      renderPreview();
+    }
+
+    function updateMcqOption(sIdx, qIdx, oIdx, value) {
+      worksheetState.sections[sIdx].questions[qIdx].options[oIdx] = value;
+      saveState();
+      renderPreview();
+    }
+
+    function moveQuestion(sIdx, qIdx, dir) {
+      const list = worksheetState.sections[sIdx].questions;
+      const target = qIdx + dir;
+      if (target < 0 || target >= list.length) return;
+      const temp = list[qIdx];
+      list[qIdx] = list[target];
+      list[target] = temp;
+      saveState();
+      renderEditor();
+      renderPreview();
+    }
+
+    function deleteQuestion(sIdx, qIdx) {
+      worksheetState.sections[sIdx].questions.splice(qIdx, 1);
+      saveState();
+      renderEditor();
+      renderPreview();
+    }
+
+    function resetToSample() {
+      worksheetState = getSampleData();
+      saveState();
+      syncMetaInputs();
+      renderEditor();
+      renderPreview();
+      showToast("បានផ្ទុកគំរូដើមឡើងវិញដោយជោគជ័យ!");
+    }
+
+    function clearAllQuestions() {
+      worksheetState.sections = [
+        {
+          id: 'sec-1',
+          title: "ផ្នែកទី ១",
+          questions: []
+        }
+      ];
+      saveState();
+      renderEditor();
+      renderPreview();
+      showToast("បានសម្អាតសំណួរទាំងអស់រួចរាល់!", "info");
+    }
+
+    // =========================================================================
+    // RENDER RIGHT A4 PREVIEW
+    // =========================================================================
+    function formatMultiline(text) {
+      if (!text) return '';
+      return escapeHtml(text).replace(/\n/g, '<br>');
+    }
+
+    function renderPreview() {
+      const m = worksheetState.meta;
+      const totalScore = calculateTotalScore();
+      const docEl = document.getElementById('a4-document');
+
+      let headerHtml = '';
+
+      // National Header
+      if (m.showNationalHeader !== false) {
+        headerHtml += `
+          <div class="text-center mb-3">
+            <div class="font-moul text-[13px] tracking-wide text-slate-900">ព្រះរាជាណាចក្រកម្ពុជា</div>
+            <div class="font-moul text-[12px] text-slate-900 mt-0.5">ជាតិ សាសនា ព្រះមហាក្សត្រ</div>
+            <div class="text-slate-600 text-xs tracking-widest mt-0.5">─────────❖─────────</div>
+          </div>
+        `;
+      }
+
+      // School & Exam Info Row
+      headerHtml += `
+        <div class="flex justify-between items-start gap-4 border-b-2 border-slate-800 pb-3 mb-3">
+          <div class="text-left space-y-0.5">
+            <div class="font-bold text-[13px]">ក្រសួងអប់រំ យុវជន និងកីឡា</div>
+            ${m.schoolName ? `<div class="font-bold text-[13px]">${escapeHtml(m.schoolName)}</div>` : ''}
+            ${m.academicYear ? `<div class="text-xs text-slate-700">ឆ្នាំសិក្សា៖ ${escapeHtml(m.academicYear)}</div>` : ''}
+          </div>
+          <div class="text-right space-y-0.5">
+            <div class="font-moul text-[13px] text-slate-900">${escapeHtml(m.docType || 'កិច្ចការផ្ទះ')}</div>
+            <div class="text-xs font-bold">មុខវិជ្ជា៖ ${escapeHtml(m.subject || '...........')} (${escapeHtml(m.grade || '......')})</div>
+            <div class="text-xs text-slate-700">រយៈពេល៖ ${escapeHtml(m.duration || '......')} | ពិន្ទុសរុប៖ ${toKhmerNum(totalScore)} ពិន្ទុ</div>
+          </div>
+        </div>
+      `;
+
+      // Student Info Box
+      if (m.showStudentBox !== false) {
+        headerHtml += `
+          <div class="border border-slate-400 rounded-lg px-3 py-2 mb-3 flex flex-wrap justify-between items-center gap-2 text-xs bg-slate-50/40">
+            <div>នាម និងគោត្តនាមសិស្ស៖ ........................................................</div>
+            <div>ថ្នាក់ទី៖ ...................</div>
+            <div>លេខរៀង៖ ...........</div>
+            <div class="border border-slate-400 px-2.5 py-0.5 rounded font-bold">ពិន្ទុ៖ ........... / ${toKhmerNum(totalScore)}</div>
+          </div>
+        `;
+      }
+
+      // Topic Title & Instructions
+      if (m.title) {
+        headerHtml += `
+          <div class="text-center my-2.5">
+            <h2 class="font-bold text-[15px] underline decoration-slate-400 underline-offset-4">${escapeHtml(m.title)}</h2>
+          </div>
+        `;
+      }
+
+      if (m.instructions) {
+        headerHtml += `
+          <div class="text-xs italic text-slate-700 mb-3 bg-slate-50 px-3 py-1.5 rounded border-l-4 border-slate-600">
+            <strong>សេចក្តីណែនាំ៖</strong> ${escapeHtml(m.instructions)}
+          </div>
+        `;
+      }
+
+      // Sections & Questions
+      let bodyHtml = '';
+      worksheetState.sections.forEach((sec, sIdx) => {
+        bodyHtml += `
+          <div class="mb-4">
+            <div class="font-bold text-[14px] text-slate-900 mb-2 flex items-baseline gap-1.5">
+              <span>${khmerRoman[sIdx] || (sIdx + 1)}.</span>
+              <span>${escapeHtml(sec.title)}</span>
+            </div>
+            <div class="space-y-3 pl-2">
+        `;
+
+        sec.questions.forEach((q, qIdx) => {
+          const ptsLabel = q.points ? `<span class="text-xs font-normal text-slate-600">(${toKhmerNum(q.points)} ពិន្ទុ)</span>` : '';
+          
+          bodyHtml += `<div class="avoid-break">`;
+          bodyHtml += `
+            <div class="flex items-start justify-between gap-2">
+              <div class="font-medium text-slate-900">
+                <span class="font-bold">${toKhmerNum(qIdx + 1)}.</span> ${formatMultiline(q.prompt)} ${ptsLabel}
+              </div>
+            </div>
+          `;
+
+          // Render based on type
+          if (q.type === 'mcq') {
+            const opts = q.options || [];
+            bodyHtml += `<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 mt-1.5 pl-5">`;
+            opts.forEach((opt, oIdx) => {
+              const isCorrect = showAnswerKey && q.correctIndex === oIdx;
+              bodyHtml += `
+                <div class="flex items-center gap-2 ${isCorrect ? 'text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded' : ''}">
+                  <span class="inline-flex items-center justify-center w-4 h-4 border ${isCorrect ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-500'} rounded-sm text-[11px] shrink-0">
+                    ${isCorrect ? '✓' : ''}
+                  </span>
+                  <span>${khmerLetters[oIdx] || oIdx}. ${escapeHtml(opt)}</span>
+                </div>
+              `;
+            });
+            bodyHtml += `</div>`;
+
+            if (showAnswerKey && q.answerExplanation) {
+              bodyHtml += `<div class="mt-1.5 ml-5 text-xs text-emerald-700 bg-emerald-50/80 border-l-2 border-emerald-500 px-2.5 py-1"><strong>ពន្យល់៖</strong> ${formatMultiline(q.answerExplanation)}</div>`;
+            }
+
+          } else if (q.type === 'tf') {
+            const isTrue = showAnswerKey && q.correctBool === true;
+            const isFalse = showAnswerKey && q.correctBool === false;
+            bodyHtml += `
+              <div class="flex items-center gap-6 mt-1.5 pl-5 text-xs">
+                <div class="flex items-center gap-1.5 ${isTrue ? 'text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded' : ''}">
+                  <span class="inline-flex items-center justify-center w-4 h-4 border ${isTrue ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-500'} rounded-sm text-[11px]">${isTrue ? '✓' : ''}</span>
+                  <span>ត្រូវ</span>
+                </div>
+                <div class="flex items-center gap-1.5 ${isFalse ? 'text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded' : ''}">
+                  <span class="inline-flex items-center justify-center w-4 h-4 border ${isFalse ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-500'} rounded-sm text-[11px]">${isFalse ? '✓' : ''}</span>
+                  <span>ខុស</span>
+                </div>
+              </div>
+            `;
+            if (showAnswerKey && q.answerExplanation) {
+              bodyHtml += `<div class="mt-1.5 ml-5 text-xs text-emerald-700 bg-emerald-50/80 border-l-2 border-emerald-500 px-2.5 py-1"><strong>ពន្យល់៖</strong> ${formatMultiline(q.answerExplanation)}</div>`;
+            }
+
+          } else if (q.type === 'blank') {
+            if (showAnswerKey && q.answerText) {
+              bodyHtml += `<div class="mt-1 ml-5 text-xs text-emerald-700 font-semibold bg-emerald-50 border-l-2 border-emerald-500 px-2.5 py-1">ចម្លើយ៖ ${formatMultiline(q.answerText)}</div>`;
+            }
+
+          } else if (q.type === 'essay') {
+            const lines = q.spaceHeight || 4;
+            const heightPx = lines * 28;
+            if (!showAnswerKey) {
+              if (q.spaceStyle === 'lines') {
+                bodyHtml += `<div class="answer-lines w-full mt-1.5 ml-4" style="height: ${heightPx}px;"></div>`;
+              } else if (q.spaceStyle === 'grid') {
+                bodyHtml += `<div class="answer-grid w-full mt-2 ml-4 rounded" style="height: ${heightPx}px;"></div>`;
+              } else if (q.spaceStyle === 'blank') {
+                bodyHtml += `<div class="border border-slate-300 w-full mt-2 ml-4 rounded" style="height: ${heightPx}px;"></div>`;
+              }
+            } else if (q.answerText) {
+              bodyHtml += `
+                <div class="mt-2 ml-4 bg-emerald-50/90 border border-emerald-300 rounded-lg p-2.5 text-xs text-emerald-900">
+                  <div class="font-bold text-emerald-700 mb-1">អត្រាកំណែ / ដំណោះស្រាយ៖</div>
+                  <div>${formatMultiline(q.answerText)}</div>
+                </div>
+              `;
+            }
+          }
+
+          bodyHtml += `</div>`;
+        });
+
+        bodyHtml += `</div></div>`;
+      });
+
+      // Footer
+      const footerHtml = `
+        <div class="mt-8 pt-3 border-t border-slate-300 flex justify-between items-center text-xs text-slate-600">
+          <div>ជូនពរសិស្សានុសិស្សទទួលបានជោគជ័យក្នុងការសិក្សា!</div>
+          <div class="text-right">
+            <div>ថ្ងៃ.................ខែ............ឆ្នាំ............ព.ស. ២៥៧០</div>
+            <div class="mt-1 font-semibold">ហត្ថលេខាគ្រូបង្រៀន</div>
+          </div>
+        </div>
+      `;
+
+      docEl.innerHTML = headerHtml + bodyHtml + footerHtml;
+
+      // Render Math Equations with KaTeX
+      if (window.renderMathInElement) {
+        try {
+          renderMathInElement(docEl, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '$', right: '$', display: false },
+              { left: '\\(', right: '\\)', display: false },
+              { left: '\\[', right: '\\]', display: true }
+            ],
+            throwOnError: false
+          });
+        } catch (err) {
+          console.warn("KaTeX error:", err);
+        }
+      }
+    }
+
+    // Preview Controls
+    function toggleAnswerKey(checked) {
+      showAnswerKey = checked;
+      renderPreview();
+    }
+
+    function adjustZoom(delta) {
+      currentZoom = Math.min(1.4, Math.max(0.6, +(currentZoom + delta).toFixed(1)));
+      document.getElementById('zoom-label').textContent = Math.round(currentZoom * 100) + '%';
+      const wrapper = document.getElementById('a4-zoom-wrapper');
+      wrapper.style.transform = `scale(${currentZoom})`;
+    }
+
+    function switchMobileTab(tab) {
+      const editorPanel = document.getElementById('editor-panel');
+      const previewPanel = document.getElementById('preview-panel');
+      const btnEditor = document.getElementById('tab-btn-editor');
+      const btnPreview = document.getElementById('tab-btn-preview');
+
+      if (tab === 'editor') {
+        editorPanel.classList.remove('hidden');
+        previewPanel.classList.add('hidden');
+        previewPanel.classList.remove('flex');
+        btnEditor.className = "flex-1 py-2.5 text-sm font-semibold text-indigo-600 border-b-2 border-indigo-600 flex items-center justify-center gap-2";
+        btnPreview.className = "flex-1 py-2.5 text-sm font-medium text-slate-500 flex items-center justify-center gap-2";
+      } else {
+        editorPanel.classList.add('hidden');
+        previewPanel.classList.remove('hidden');
+        previewPanel.classList.add('flex');
+        btnPreview.className = "flex-1 py-2.5 text-sm font-semibold text-indigo-600 border-b-2 border-indigo-600 flex items-center justify-center gap-2";
+        btnEditor.className = "flex-1 py-2.5 text-sm font-medium text-slate-500 flex items-center justify-center gap-2";
+      }
+    }
+
+    // =========================================================================
+    // MODAL & AI PROMPT / IMPORT / EXPORT WORKFLOW
+    // =========================================================================
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      if (id === 'prompt-modal') {
+        generateAIPromptText();
+      }
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    // Generate Structured Prompt for AI
+    function generateAIPromptText() {
+      const docType = document.getElementById('ai-doc-type').value;
+      const subject = document.getElementById('ai-subject').value;
+      const topic = document.getElementById('ai-topic').value;
+      const difficulty = document.getElementById('ai-difficulty').value;
+      const counts = document.getElementById('ai-counts').value;
+
+      const prompt = `សូមដើរតួជាគ្រូបង្រៀនជំនាញនៅប្រទេសកម្ពុជា ហើយបង្កើត "${docType}" សម្រាប់មុខវិជ្ជា "${subject}" លើប្រធានបទ "${topic}" កម្រិត "${difficulty}"។
+ចំនួនសំណួរដែលត្រូវបង្កើត៖ ${counts}។
+
+លក្ខខណ្ឌសំខាន់បំផុត (STRICT OUTPUT FORMAT)៖
+សូមឆ្លើយតបតែកូដ HTML ដែលមានបង្កប់ទិន្នន័យ JSON ត្រឹមត្រូវតាមគំរូខាងក្រោមនេះប៉ុណ្ណោះ (កុំសរសេរអត្ថបទពន្យល់ក្រៅពីកូដ) ដើម្បីឱ្យខ្ញុំអាច Copy យកទៅនាំចូលក្នុងកម្មវិធីបង្កើតវិញ្ញាសាបានភ្លាមៗ។ រូបមន្តគណិតវិទ្យាត្រូវសរសេរជា LaTeX ក្នុងសញ្ញា $...$ ។
+
+\`\`\`html
+<!DOCTYPE html>
+<html lang="km">
+<head><meta charset="UTF-8"><title>${docType} - ${subject}</title></head>
+<body>
+<script id="worksheet-data" type="application/json">
+{
+  "meta": {
+    "docType": "${docType}",
+    "schoolName": "វិទ្យាល័យ ព្រះស៊ីសុវត្ថិ",
+    "subject": "${subject}",
+    "grade": "ថ្នាក់ទី...",
+    "duration": "៤៥ នាទី",
+    "academicYear": "២០២៦-២០២៧",
+    "title": "${topic}",
+    "instructions": "ចូរអានសំណួរឱ្យបានច្បាស់លាស់មុននឹងឆ្លើយ។",
+    "showNationalHeader": true,
+    "showStudentBox": true
+  },
+  "sections": [
+    {
+      "id": "sec-1",
+      "title": "សំណួរពហុជ្រើសរើស",
+      "questions": [
+        {
+          "id": "q-1",
+          "type": "mcq",
+          "points": 2,
+          "prompt": "សំណួរ...",
+          "options": ["ជម្រើស ក", "ជម្រើស ខ", "ជម្រើស គ", "ជម្រើស ឃ"],
+          "correctIndex": 0,
+          "answerExplanation": "ពន្យល់ចម្លើយ..."
+        }
+      ]
+    },
+    {
+      "id": "sec-2",
+      "title": "សំណួរត្រូវ ឬ ខុស",
+      "questions": [
+        {
+          "id": "q-2",
+          "type": "tf",
+          "points": 2,
+          "prompt": "ប្រយោគ...",
+          "correctBool": true,
+          "answerExplanation": "ពន្យល់..."
+        }
+      ]
+    },
+    {
+      "id": "sec-3",
+      "title": "បំពេញចន្លោះ",
+      "questions": [
+        {
+          "id": "q-3",
+          "type": "blank",
+          "points": 2,
+          "prompt": "ចូរបំពេញ ៖ ......................",
+          "answerText": "ចម្លើយត្រឹមត្រូវ"
+        }
+      ]
+    },
+    {
+      "id": "sec-4",
+      "title": "សំណួរសរសេរ / លំហាត់ដោះស្រាយ",
+      "questions": [
+        {
+          "id": "q-4",
+          "type": "essay",
+          "points": 5,
+          "prompt": "ប្រធានលំហាត់...",
+          "spaceStyle": "lines",
+          "spaceHeight": 5,
+          "answerText": "ដំណោះស្រាយលម្អិត..."
+        }
+      ]
+    }
+  ]
+}
+<\/script>
+</body>
+</html>
+\`\`\``;
+
+      document.getElementById('ai-prompt-output').value = prompt;
+    }
+
+    // Copy Prompt using fallback execCommand for iframe compatibility
+    function copyPromptToClipboard() {
+      const textarea = document.getElementById('ai-prompt-output');
+      textarea.select();
+      textarea.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast("បានចម្លង (Copy) Prompt ទុករួចរាល់! សូមយកទៅ Paste ក្នុង AI។");
+      } catch (err) {
+        showToast("មិនអាចចម្លងដោយស្វ័យប្រវត្តិទេ សូមចុច Ctrl+C", "error");
+      }
+    }
+
+    // Parse Imported Content (Supports Full HTML with embedded JSON, Raw JSON, or Markdown code blocks)
+    function parseAndLoadContent(rawText) {
+      if (!rawText || !rawText.trim()) {
+        showToast("សូមបញ្ចូលកូដ ឬជ្រើសរើសឯកសារជាមុនសិន!", "error");
+        return false;
+      }
+
+      let extractedJsonStr = null;
+
+      // 1. Check if it's HTML containing <script id="worksheet-data" type="application/json">
+      try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(rawText, 'text/html');
+        const scriptTag = doc.getElementById('worksheet-data');
+        if (scriptTag && scriptTag.textContent.trim()) {
+          extractedJsonStr = scriptTag.textContent.trim();
+        }
+      } catch (e) {}
+
+      // 2. If not found in script tag, strip markdown fences ```json or ```html and look for JSON object
+      if (!extractedJsonStr) {
+        let cleaned = rawText
+          .replace(/```html/gi, '')
+          .replace(/```json/gi, '')
+          .replace(/```/g, '')
+          .trim();
+
+        const firstBrace = cleaned.indexOf('{');
+        const lastBrace = cleaned.lastIndexOf('}');
+        if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+          extractedJsonStr = cleaned.substring(firstBrace, lastBrace + 1);
+        }
+      }
+
+      if (!extractedJsonStr) {
+        showToast("រកមិនឃើញទម្រង់ទិន្នន័យត្រឹមត្រូវទេ! សូមពិនិត្យកូដម្តងទៀត។", "error");
+        return false;
+      }
+
+      try {
+        const parsedData = JSON.parse(extractedJsonStr);
+        if (!parsedData.meta || !Array.isArray(parsedData.sections)) {
+          throw new Error("Invalid structure");
+        }
+
+        // Merge safely with defaults
+        worksheetState = {
+          meta: {
+            docType: parsedData.meta.docType || "កិច្ចការផ្ទះ",
+            schoolName: parsedData.meta.schoolName || "",
+            subject: parsedData.meta.subject || "",
+            grade: parsedData.meta.grade || "",
+            duration: parsedData.meta.duration || "",
+            academicYear: parsedData.meta.academicYear || "",
+            title: parsedData.meta.title || "",
+            instructions: parsedData.meta.instructions || "",
+            showNationalHeader: parsedData.meta.showNationalHeader !== false,
+            showStudentBox: parsedData.meta.showStudentBox !== false
+          },
+          sections: parsedData.sections
+        };
+
+        saveState();
+        syncMetaInputs();
+        renderEditor();
+        renderPreview();
+        closeModal('import-modal');
+        document.getElementById('ai-import-textarea').value = '';
+        showToast("នាំចូលទិន្នន័យបានជោគជ័យ! អ្នកអាចកែសម្រួលបន្តបានភ្លាមៗ។");
+        return true;
+      } catch (err) {
+        console.error("JSON Parse Error:", err);
+        showToast("កូដ JSON មានកំហុសទម្រង់ មិនអាចអានបានទេ!", "error");
+        return false;
+      }
+    }
+
+    function processPastedImport() {
+      const text = document.getElementById('ai-import-textarea').value;
+      parseAndLoadContent(text);
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        parseAndLoadContent(e.target.result);
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // EXPORT TO STANDALONE EDITABLE HTML FILE
+    // =========================================================================
+    function exportEditableHTML() {
+      // Ensure preview is rendered without zoom distortion
+      const a4Content = document.getElementById('a4-document').innerHTML;
+      const safeJsonState = JSON.stringify(worksheetState, null, 2).replace(/<\/script>/gi, '<\\/script>');
+      const docTitle = `${worksheetState.meta.docType || 'កិច្ចការ'} - ${worksheetState.meta.subject || 'ឯកសារ'}`;
+
+      const standaloneHtml = `<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(docTitle)}</title>
+  <script src="https://cdn.tailwindcss.com"><\/script>
+  <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:wght@400;600;700&family=Moul&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"><\/script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"><\/script>
+  <style>
+    body { font-family: 'Battambang', 'Kantumruy Pro', serif; background: #f1f5f9; padding: 20px; }
+    .font-moul { font-family: 'Moul', serif; }
+    .a4-sheet { width: 210mm; min-height: 297mm; background: white; margin: 0 auto; padding: 15mm 18mm; box-shadow: 0 4px 20px rgba(0,0,0,0.08); box-sizing: border-box; }
+    .answer-lines { background-image: repeating-linear-gradient(transparent, transparent 27px, #94a3b8 28px); line-height: 28px; }
+    .answer-grid { background-size: 20px 20px; background-image: linear-gradient(to right, #e2e8f0 1px, transparent 1px), linear-gradient(to bottom, #e2e8f0 1px, transparent 1px); border: 1px solid #cbd5e1; }
+    @media print {
+      body { background: white; padding: 0; }
+      .no-print { display: none !important; }
+      .a4-sheet { width: 100%; box-shadow: none; padding: 0; margin: 0; }
+      @page { size: A4 portrait; margin: 14mm 16mm; }
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print max-w-[210mm] mx-auto mb-4 bg-indigo-50 border border-indigo-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900">
+    <span>ឯកសារនេះអាចបោះពុម្ពបានភ្លាមៗ ឬនាំចូលទៅក្នុងកម្មវិធីបង្កើតវិញ្ញាសាវិញដើម្បីកែសម្រួល។</span>
+    <button onclick="window.print()" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg font-semibold cursor-pointer">បោះពុម្ព / Save PDF</button>
+  </div>
+
+  <div id="worksheet-render" class="a4-sheet text-[14px] leading-relaxed text-slate-900">
+    ${a4Content}
+  </div>
+
+  <!-- Embedded Editable State for Re-importing into the Builder App -->
+  <script id="worksheet-data" type="application/json">
+${safeJsonState}
+  <\/script>
+
+  <script>
+    window.onload = function() {
+      if (window.renderMathInElement) {
+        renderMathInElement(document.getElementById('worksheet-render'), {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false }
+          ],
+          throwOnError: false
+        });
+      }
+    };
+  <\/script>
+</body>
+</html>`;
+
+      const blob = new Blob([standaloneHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const filename = `${(worksheetState.meta.docType || 'worksheet').replace(/\s+/g, '_')}_${(worksheetState.meta.subject || 'khmer').replace(/\s+/g, '_')}.html`;
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast("បានទាញយកឯកសារ HTML ដែលអាចកែសម្រួលបានរួចរាល់!");
+    }
+
+    // Print / Save PDF Trigger
+    function printWorksheet() {
+      // Temporarily reset zoom for clean printing
+      const wrapper = document.getElementById('a4-zoom-wrapper');
+      const prevTransform = wrapper.style.transform;
+      wrapper.style.transform = 'scale(1)';
+
+      window.print();
+
+      setTimeout(() => {
+        wrapper.style.transform = prevTransform;
+      }, 500);
+    }
+  </script>
+</body>
+</html>
