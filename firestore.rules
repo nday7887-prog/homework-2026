@@ -27,6 +27,95 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isSuperAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'nday7887@gmail.com';
+    }
+
+    function isApprovedAdmin() {
+      return isSuperAdmin() || (
+        isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.status == 'active'
+      );
+    }
+
+    function isValidAdminProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'schoolName',
+          'workspaceName',
+          'role',
+          'status',
+          'approvedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'schoolName',
+          'workspaceName',
+          'role',
+          'status',
+          'approvedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.schoolName is string && data.schoolName.size() <= 200
+        && data.workspaceName is string && data.workspaceName.size() <= 120
+        && data.role is string && data.role.size() <= 20 && data.role in ['super_admin', 'admin']
+        && data.status is string && data.status.size() <= 20 && data.status in ['active', 'revoked']
+        && data.approvedBy is string && data.approvedBy.size() >= 1 && data.approvedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRequest(data) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'schoolName',
+          'phone',
+          'note',
+          'status',
+          'reviewedBy',
+          'reviewNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'schoolName',
+          'phone',
+          'note',
+          'status',
+          'reviewedBy',
+          'reviewNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 200
+        && data.phone is string && data.phone.size() <= 60
+        && data.note is string && data.note.size() <= 500
+        && data.status is string && data.status.size() <= 20 && data.status in ['pending', 'approved', 'rejected', 'revoked']
+        && data.reviewedBy is string && data.reviewedBy.size() <= 128
+        && data.reviewNote is string && data.reviewNote.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidWorksheetMeta(m) {
       return m is map
         && m.keys().hasAll([
@@ -110,7 +199,7 @@ service cloud.firestore {
           'createdAt',
           'updatedAt'
         ])
-        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
         && data.docType is string && data.docType.size() >= 1 && data.docType.size() <= 120
         && data.subject is string && data.subject.size() <= 120
@@ -123,7 +212,7 @@ service cloud.firestore {
             data.sections[0] is map
             && data.sections[0].keys().hasAll(['id', 'title', 'questions'])
             && data.sections[0].keys().hasOnly(['id', 'title', 'questions'])
-            && data.sections[0].id is string && data.sections[0].id.size() >= 1 && data.sections[0].id.size() <= 128
+            && isValidId(data.sections[0].id)
             && data.sections[0].title is string && data.sections[0].title.size() <= 300
             && data.sections[0].questions is list && data.sections[0].questions.size() <= 100
           )
@@ -132,18 +221,153 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser()
+        && isValidId(adminUid)
+        && (request.auth.uid == adminUid || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(adminUid)
+        && isValidAdminProfile(incoming())
+        && incoming().uid == adminUid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isSuperAdmin()
+        && incoming().approvedBy == request.auth.uid
+        && (
+          (adminUid == request.auth.uid && incoming().role == 'super_admin' && incoming().status == 'active')
+          || (adminUid != request.auth.uid && incoming().role == 'admin')
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(adminUid)
+        && isValidAdminProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isSuperAdmin()
+            && incoming().approvedBy == request.auth.uid
+            && (adminUid != request.auth.uid || incoming().status == 'active')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'schoolName',
+              'workspaceName',
+              'status',
+              'approvedBy',
+              'updatedAt'
+            ])
+          )
+          || (
+            request.auth.uid == adminUid
+            && existing().status == 'active'
+            && incoming().status == existing().status
+            && incoming().approvedBy == existing().approvedBy
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'schoolName',
+              'workspaceName',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /adminRequests/{requestUid} {
+      allow get: if isVerifiedUser()
+        && isValidId(requestUid)
+        && (request.auth.uid == requestUid || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(requestUid)
+        && isValidAdminRequest(incoming())
+        && requestUid == request.auth.uid
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'pending'
+        && incoming().reviewedBy == ''
+        && incoming().reviewNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(requestUid)
+        && isValidAdminRequest(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isSuperAdmin()
+            && incoming().reviewedBy == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'reviewedBy',
+              'reviewNote',
+              'updatedAt'
+            ])
+            && (
+              (
+                incoming().status == 'approved'
+                && existsAfter(/databases/$(database)/documents/admins/$(requestUid))
+                && getAfter(/databases/$(database)/documents/admins/$(requestUid)).data.status == 'active'
+              )
+              || (
+                incoming().status == 'revoked'
+                && existsAfter(/databases/$(database)/documents/admins/$(requestUid))
+                && getAfter(/databases/$(database)/documents/admins/$(requestUid)).data.status == 'revoked'
+              )
+              || incoming().status == 'rejected'
+            )
+          )
+          || (
+            request.auth.uid == requestUid
+            && existing().status in ['pending', 'rejected']
+            && incoming().status == 'pending'
+            && incoming().reviewedBy == ''
+            && incoming().reviewNote == ''
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'schoolName',
+              'phone',
+              'note',
+              'status',
+              'reviewedBy',
+              'reviewNote',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(requestUid)
+        && (
+          isSuperAdmin()
+          || (request.auth.uid == requestUid && existing().status in ['pending', 'rejected'])
+        );
+    }
+
     match /worksheets/{worksheetId} {
-      allow get: if isSignedIn() && isValidId(worksheetId) && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow get: if isVerifiedUser()
+        && isValidId(worksheetId)
+        && isApprovedAdmin()
+        && existing().ownerId == request.auth.uid;
+      allow list: if isVerifiedUser()
+        && isApprovedAdmin()
+        && existing().ownerId == request.auth.uid;
       allow create: if isVerifiedUser()
         && isValidId(worksheetId)
         && isValidWorksheet(incoming())
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isApprovedAdmin();
       allow update: if isVerifiedUser()
         && isValidId(worksheetId)
-        && existing().ownerId == request.auth.uid
         && isValidWorksheet(incoming())
+        && isApprovedAdmin()
+        && existing().ownerId == request.auth.uid
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
@@ -159,6 +383,7 @@ service cloud.firestore {
         ]);
       allow delete: if isVerifiedUser()
         && isValidId(worksheetId)
+        && isApprovedAdmin()
         && existing().ownerId == request.auth.uid;
     }
   }

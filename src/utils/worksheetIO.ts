@@ -241,7 +241,7 @@ export function exportStandaloneHTML(
 <html lang="km">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>${escapeHtml(docTitle)}</title>
   <script src="https://cdn.tailwindcss.com"><\/script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -253,38 +253,97 @@ export function exportStandaloneHTML(
   <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"><\/script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"><\/script>
   <style>
-    body { font-family: 'Battambang', 'Kantumruy Pro', serif; background: #f1f5f9; padding: 16px; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100%;
+      font-family: 'Battambang', 'Kantumruy Pro', serif;
+      background: #e2e8f0;
+      overflow-x: hidden;
+    }
+    .page-shell {
+      width: 100%;
+      padding: 8px 6px 28px;
+    }
+    @media (min-width: 640px) {
+      .page-shell { padding: 16px 16px 36px; }
+    }
     .font-moul { font-family: 'Moul', serif; }
-    .sheet-scroll { overflow-x: auto; padding-bottom: 24px; }
-    .a4-sheet { width: 210mm; min-height: 297mm; background: white; margin: 0 auto; padding: 15mm 18mm; box-shadow: 0 4px 20px rgba(0,0,0,0.08); box-sizing: border-box; }
+    .toolbar-card {
+      max-width: 794px;
+      margin: 0 auto 10px;
+      background: #ffffff;
+      border: 1px solid #c7d2fe;
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+    }
+    .sheet-viewport {
+      width: 100%;
+      overflow-x: auto;
+      overflow-y: visible;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 12px;
+    }
+    .sheet-scale-box {
+      margin: 0 auto;
+    }
+    .sheet-scale-inner {
+      width: 794px;
+      transform-origin: top left;
+    }
+    .a4-sheet {
+      width: 794px;
+      min-height: 1123px;
+      background: #ffffff;
+      padding: 56px 68px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    }
     .answer-lines { background-image: repeating-linear-gradient(transparent, transparent 27px, #94a3b8 28px); line-height: 28px; }
     .answer-grid { background-size: 20px 20px; background-image: linear-gradient(to right, #e2e8f0 1px, transparent 1px), linear-gradient(to bottom, #e2e8f0 1px, transparent 1px); border: 1px solid #cbd5e1; }
     @media print {
-      body { background: white; padding: 0; }
+      html, body { background: white !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; }
+      .page-shell { padding: 0 !important; }
       .no-print { display: none !important; }
-      .sheet-scroll { overflow: visible; padding: 0; }
-      .a4-sheet { width: 100%; box-shadow: none; padding: 0; margin: 0; }
+      .sheet-viewport { overflow: visible !important; padding: 0 !important; }
+      .sheet-scale-box { width: auto !important; height: auto !important; margin: 0 !important; }
+      .sheet-scale-inner { width: 100% !important; transform: none !important; }
+      .a4-sheet { width: 100% !important; min-height: auto !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; }
       @page { size: A4 portrait; margin: 14mm 16mm; }
     }
   </style>
 </head>
 <body>
-  <div class="no-print max-w-[210mm] mx-auto mb-4 bg-white border border-indigo-200 rounded-2xl p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
-    <div class="flex-1 min-w-[200px]">
-      <div class="font-bold text-indigo-900 text-sm">ឯកសារវិញ្ញាសា / កិច្ចការផ្ទះ</div>
-      <div class="text-slate-500 mt-0.5">អាចទាញយកជា PDF ឬរូបភាពភ្លាមៗ បោះពុម្ព ឬនាំចូលទៅក្នុងកម្មវិធីវិញដើម្បីកែសម្រួល។</div>
-      <div id="export-status" class="text-indigo-600 font-semibold mt-1 hidden"></div>
+  <div class="page-shell">
+    <div class="no-print toolbar-card flex flex-wrap items-center justify-between gap-2.5 text-xs text-slate-700">
+      <div class="flex-1 min-w-[200px]">
+        <div class="font-bold text-indigo-900 text-sm">ឯកសារវិញ្ញាសា / កិច្ចការផ្ទះ</div>
+        <div class="text-slate-500 mt-0.5">អាចទាញយកជា PDF ឬរូបភាពភ្លាមៗ បោះពុម្ព ឬនាំចូលទៅក្នុងកម្មវិធីវិញដើម្បីកែសម្រួល។</div>
+        <div id="export-status" class="text-indigo-600 font-semibold mt-1 hidden"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+        <button id="btn-download-pdf" onclick="downloadStandalonePdf()" class="min-h-[38px] bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-xl font-semibold cursor-pointer shadow-xs transition-colors">ទាញយក PDF ភ្លាមៗ</button>
+        <button id="btn-download-img" onclick="downloadStandaloneImage()" class="min-h-[38px] bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl font-semibold cursor-pointer shadow-xs transition-colors">ទាញយករូបភាព (PNG)</button>
+        <button onclick="window.print()" class="min-h-[38px] bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-xl font-semibold cursor-pointer shadow-xs transition-colors">បោះពុម្ព</button>
+        <div class="flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-xl px-1.5 py-0.5 ml-auto sm:ml-0">
+          <button type="button" id="btn-fit-screen" onclick="setFitMode()" class="px-2 py-1 rounded-lg bg-indigo-100 text-indigo-700 font-semibold cursor-pointer">សមអេក្រង់</button>
+          <button type="button" onclick="stepZoom(-0.1)" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 font-bold cursor-pointer" title="បង្រួម">-</button>
+          <span id="zoom-label" class="w-10 text-center font-semibold text-slate-700 tabular-nums">100%</span>
+          <button type="button" onclick="stepZoom(0.1)" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 font-bold cursor-pointer" title="ពង្រីក">+</button>
+        </div>
+      </div>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <button id="btn-download-pdf" onclick="downloadStandalonePdf()" class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 rounded-xl font-semibold cursor-pointer shadow-xs transition-colors">ទាញយក PDF ភ្លាមៗ</button>
-      <button id="btn-download-img" onclick="downloadStandaloneImage()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl font-semibold cursor-pointer shadow-xs transition-colors">ទាញយករូបភាព (PNG)</button>
-      <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2 rounded-xl font-semibold cursor-pointer shadow-xs transition-colors">បោះពុម្ព</button>
-    </div>
-  </div>
 
-  <div class="sheet-scroll">
-    <div id="worksheet-render" class="a4-sheet text-[14px] leading-relaxed text-slate-900">
-      ${a4HtmlContent}
+    <div id="sheet-viewport" class="sheet-viewport">
+      <div id="sheet-scale-box" class="sheet-scale-box">
+        <div id="sheet-scale-inner" class="sheet-scale-inner">
+          <div id="worksheet-render" class="a4-sheet text-[14px] leading-relaxed text-slate-900">
+            ${a4HtmlContent}
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -295,6 +354,63 @@ ${safeJsonState}
 
   <script>
     var BASE_FILENAME = ${safeBaseFilenameJson};
+    var A4_WIDTH_PX = 794;
+    var fitToScreen = true;
+    var manualZoom = 1;
+
+    function computeFitScale() {
+      var vp = document.getElementById('sheet-viewport');
+      var vw = vp ? vp.clientWidth : (document.documentElement.clientWidth || window.innerWidth || A4_WIDTH_PX);
+      var pad = vw < 640 ? 4 : 16;
+      var avail = Math.max(240, vw - pad);
+      return Math.min(1, avail / A4_WIDTH_PX);
+    }
+
+    function applySheetScale() {
+      var box = document.getElementById('sheet-scale-box');
+      var inner = document.getElementById('sheet-scale-inner');
+      var sheet = document.getElementById('worksheet-render');
+      var zoomLabel = document.getElementById('zoom-label');
+      var fitBtn = document.getElementById('btn-fit-screen');
+      if (!box || !inner || !sheet) return;
+
+      var scale = fitToScreen ? computeFitScale() : manualZoom;
+      inner.style.width = A4_WIDTH_PX + 'px';
+      inner.style.transformOrigin = 'top left';
+      inner.style.transform = 'scale(' + scale + ')';
+
+      var rawHeight = Math.max(1123, sheet.scrollHeight || 1123);
+      box.style.width = Math.round(A4_WIDTH_PX * scale) + 'px';
+      box.style.height = Math.round(rawHeight * scale) + 'px';
+
+      if (zoomLabel) {
+        zoomLabel.textContent = Math.round(scale * 100) + '%';
+      }
+      if (fitBtn) {
+        fitBtn.className = fitToScreen
+          ? 'px-2 py-1 rounded-lg bg-indigo-100 text-indigo-700 font-semibold cursor-pointer'
+          : 'px-2 py-1 rounded-lg text-slate-600 hover:bg-slate-200 font-semibold cursor-pointer';
+      }
+    }
+
+    function setFitMode() {
+      fitToScreen = true;
+      manualZoom = 1;
+      applySheetScale();
+    }
+
+    function stepZoom(delta) {
+      var base = fitToScreen ? computeFitScale() : manualZoom;
+      fitToScreen = false;
+      manualZoom = Math.min(1.5, Math.max(0.35, Number((base + delta).toFixed(2))));
+      applySheetScale();
+    }
+
+    applySheetScale();
+    window.addEventListener('resize', applySheetScale);
+    window.addEventListener('orientationchange', function() {
+      setTimeout(applySheetScale, 120);
+    });
 
     function setExportStatus(msg) {
       var el = document.getElementById('export-status');
@@ -316,25 +432,44 @@ ${safeJsonState}
 
     async function captureSheetCanvas(pixelRatio) {
       var el = document.getElementById('worksheet-render');
+      var inner = document.getElementById('sheet-scale-inner');
+      var box = document.getElementById('sheet-scale-box');
       if (!el || !window.htmlToImage || !window.htmlToImage.toCanvas) {
         throw new Error('LIB_UNAVAILABLE');
       }
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
       }
+      var prevTransform = inner ? inner.style.transform : '';
+      var prevBoxWidth = box ? box.style.width : '';
+      var prevBoxHeight = box ? box.style.height : '';
+      if (inner) inner.style.transform = 'none';
+      if (box) {
+        box.style.width = A4_WIDTH_PX + 'px';
+        box.style.height = 'auto';
+      }
       var opts = {
-        width: el.offsetWidth || 794,
+        width: el.offsetWidth || A4_WIDTH_PX,
         height: el.scrollHeight || 1123,
         pixelRatio: pixelRatio,
         backgroundColor: '#ffffff',
         cacheBust: false,
-        style: { margin: '0', boxShadow: 'none' }
+        style: { transform: 'none', margin: '0', boxShadow: 'none' }
       };
       try {
-        return await window.htmlToImage.toCanvas(el, opts);
-      } catch (e) {
-        opts.skipFonts = true;
-        return await window.htmlToImage.toCanvas(el, opts);
+        try {
+          return await window.htmlToImage.toCanvas(el, opts);
+        } catch (e) {
+          opts.skipFonts = true;
+          return await window.htmlToImage.toCanvas(el, opts);
+        }
+      } finally {
+        if (inner) inner.style.transform = prevTransform;
+        if (box) {
+          box.style.width = prevBoxWidth;
+          box.style.height = prevBoxHeight;
+        }
+        applySheetScale();
       }
     }
 
@@ -478,7 +613,7 @@ ${safeJsonState}
         var pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
         var pageWidth = pdf.internal.pageSize.getWidth();
         var pageHeight = pdf.internal.pageSize.getHeight();
-        var imgHeightMm = ((el.scrollHeight || 1123) * pageWidth) / (el.offsetWidth || 794);
+        var imgHeightMm = ((el.scrollHeight || 1123) * pageWidth) / (el.offsetWidth || A4_WIDTH_PX);
         var heightLeft = imgHeightMm;
         var position = 0;
 
@@ -501,6 +636,7 @@ ${safeJsonState}
       }
     }
 
+    window.addEventListener('DOMContentLoaded', applySheetScale);
     window.onload = function() {
       if (window.renderMathInElement) {
         renderMathInElement(document.getElementById('worksheet-render'), {
@@ -510,6 +646,16 @@ ${safeJsonState}
           ],
           throwOnError: false
         });
+      }
+      applySheetScale();
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(applySheetScale);
+      }
+      if (window.ResizeObserver) {
+        var sheetEl = document.getElementById('worksheet-render');
+        if (sheetEl) {
+          new ResizeObserver(applySheetScale).observe(sheetEl);
+        }
       }
     };
   <\/script>

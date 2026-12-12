@@ -24,6 +24,18 @@ export const LOCAL_SAVED_WORKSHEETS_KEY = 'khmer_worksheet_saved_library';
 const MAX_FIRESTORE_DOC_BYTES = 880_000;
 const WORKSHEETS_COLLECTION = 'worksheets';
 
+export function getScopedLocalLibraryKey(uid?: string | null): string {
+  return uid ? `${LOCAL_SAVED_WORKSHEETS_KEY}_${uid}` : LOCAL_SAVED_WORKSHEETS_KEY;
+}
+
+export function getScopedAutosaveKey(uid?: string | null): string {
+  return uid ? `khmer_worksheet_autosave_v1_${uid}` : 'khmer_worksheet_autosave_v1';
+}
+
+export function getScopedCustomDocTypesKey(uid?: string | null): string {
+  return uid ? `khmer_worksheet_custom_doctypes_v1_${uid}` : 'khmer_worksheet_custom_doctypes_v1';
+}
+
 export interface SavedWorksheetRecord {
   id: string;
   source: 'cloud' | 'local';
@@ -136,11 +148,11 @@ function countQuestions(sections: WorksheetSection[]): number {
   return sections.reduce((sum, sec) => sum + sec.questions.length, 0);
 }
 
-export function createBlankWorksheet(): WorksheetData {
+export function createBlankWorksheet(schoolName?: string, teacherName?: string): WorksheetData {
   return {
     meta: {
       docType: 'កិច្ចការផ្ទះ',
-      schoolName: 'វិទ្យាល័យ ព្រះស៊ីសុវត្ថិ',
+      schoolName: schoolName?.trim() || 'វិទ្យាល័យ ព្រះស៊ីសុវត្ថិ',
       subject: '',
       grade: '',
       duration: '៤៥ នាទី',
@@ -149,6 +161,7 @@ export function createBlankWorksheet(): WorksheetData {
       instructions: 'ចូរសិស្សានុសិស្សអានសំណួរឱ្យបានច្បាស់លាស់មុននឹងឆ្លើយ។',
       showNationalHeader: true,
       showStudentBox: true,
+      ...(teacherName?.trim() ? { teacherName: teacherName.trim() } : {}),
     },
     sections: [
       {
@@ -166,9 +179,9 @@ export function generateSafeWorksheetId(): string {
 
 // ---------- Local Storage Library ----------
 
-export function listLocalWorksheets(): SavedWorksheetRecord[] {
+export function listLocalWorksheets(uid?: string | null): SavedWorksheetRecord[] {
   try {
-    const raw = localStorage.getItem(LOCAL_SAVED_WORKSHEETS_KEY);
+    const raw = localStorage.getItem(getScopedLocalLibraryKey(uid));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -196,9 +209,10 @@ export function listLocalWorksheets(): SavedWorksheetRecord[] {
 
 export function saveLocalWorksheet(
   worksheet: WorksheetData,
-  existingId?: string
+  existingId?: string,
+  uid?: string | null
 ): SavedWorksheetRecord {
-  const existingList = listLocalWorksheets();
+  const existingList = listLocalWorksheets(uid);
   const id = existingId || generateSafeWorksheetId();
   const cleanMeta = sanitizeMeta(worksheet.meta);
   const cleanSections = sanitizeSections(worksheet.sections);
@@ -218,14 +232,14 @@ export function saveLocalWorksheet(
   };
 
   const nextList = [record, ...existingList.filter((item) => item.id !== id)].slice(0, 60);
-  localStorage.setItem(LOCAL_SAVED_WORKSHEETS_KEY, JSON.stringify(nextList));
+  localStorage.setItem(getScopedLocalLibraryKey(uid), JSON.stringify(nextList));
   return record;
 }
 
-export function deleteLocalWorksheet(id: string): void {
-  const existingList = listLocalWorksheets();
+export function deleteLocalWorksheet(id: string, uid?: string | null): void {
+  const existingList = listLocalWorksheets(uid);
   const nextList = existingList.filter((item) => item.id !== id);
-  localStorage.setItem(LOCAL_SAVED_WORKSHEETS_KEY, JSON.stringify(nextList));
+  localStorage.setItem(getScopedLocalLibraryKey(uid), JSON.stringify(nextList));
 }
 
 // ---------- Cloud Firestore Library ----------

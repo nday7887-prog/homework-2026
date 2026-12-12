@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Clock,
   Cloud,
   CopyPlus,
+  Crown,
   FilePlus2,
   FolderOpen,
   HardDrive,
@@ -11,9 +13,12 @@ import {
   LogOut,
   Save,
   Search,
+  ShieldCheck,
+  ShieldOff,
   Trash2,
   X,
 } from 'lucide-react';
+import { AdminAccessState } from '../services/adminService';
 import { SavedWorksheetRecord } from '../services/worksheetStorage';
 import { toKhmerNum } from '../types/worksheet';
 
@@ -21,6 +26,7 @@ interface SavedWorksheetsModalProps {
   open: boolean;
   user: User | null;
   authReady: boolean;
+  adminAccess: AdminAccessState;
   loadingCloud: boolean;
   saving: boolean;
   activeDocId: string | null;
@@ -30,6 +36,7 @@ interface SavedWorksheetsModalProps {
   onClose: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
+  onOpenAdminPortal: () => void;
   onSaveCurrent: () => void;
   onSaveAsNew: () => void;
   onCreateNew: () => void;
@@ -52,6 +59,7 @@ export const SavedWorksheetsModal: React.FC<SavedWorksheetsModalProps> = ({
   open,
   user,
   authReady,
+  adminAccess,
   loadingCloud,
   saving,
   activeDocId,
@@ -61,6 +69,7 @@ export const SavedWorksheetsModal: React.FC<SavedWorksheetsModalProps> = ({
   onClose,
   onSignIn,
   onSignOut,
+  onOpenAdminPortal,
   onSaveCurrent,
   onSaveAsNew,
   onCreateNew,
@@ -115,7 +124,7 @@ export const SavedWorksheetsModal: React.FC<SavedWorksheetsModalProps> = ({
 
         {/* Body */}
         <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
-          {/* Cloud Sync / Google Auth Banner */}
+          {/* Cloud Sync / Admin Account Isolation Banner */}
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center justify-between gap-2.5">
             {!authReady ? (
               <div className="flex items-center gap-2 text-xs text-slate-500">
@@ -124,7 +133,7 @@ export const SavedWorksheetsModal: React.FC<SavedWorksheetsModalProps> = ({
               </div>
             ) : user ? (
               <>
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   {user.photoURL ? (
                     <img
                       src={user.photoURL}
@@ -137,44 +146,79 @@ export const SavedWorksheetsModal: React.FC<SavedWorksheetsModalProps> = ({
                     </div>
                   )}
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5 truncate">
-                      <span>{user.displayName || user.email}</span>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-md">
-                        <Cloud className="w-3 h-3" /> Cloud
-                      </span>
+                    <div className="text-xs font-bold text-slate-800 flex flex-wrap items-center gap-1.5">
+                      <span className="truncate">{user.displayName || user.email}</span>
+                      {adminAccess.isSuperAdmin ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-700 bg-indigo-100 px-1.5 py-0.5 rounded-md">
+                          <Crown className="w-3 h-3" /> Super Admin
+                        </span>
+                      ) : adminAccess.isApprovedAdmin ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-md">
+                          <Cloud className="w-3 h-3" /> Admin ឯករាជ្យ
+                        </span>
+                      ) : adminAccess.request?.status === 'pending' ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-md">
+                          <Clock className="w-3 h-3" /> រង់ចាំអនុម័ត
+                        </span>
+                      ) : adminAccess.profile?.status === 'revoked' ||
+                        adminAccess.request?.status === 'revoked' ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded-md">
+                          <ShieldOff className="w-3 h-3" /> បានផ្អាកសិទ្ធិ
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded-md">
+                          មិនទាន់អនុម័ត Cloud
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] text-slate-500 truncate">
-                      {user.email} · រក្សាទុកស្វ័យប្រវត្តិលើ Cloud
+                      {adminAccess.isApprovedAdmin
+                        ? `${user.email} · ទិន្នន័យ Cloud ដាច់ដោយឡែក`
+                        : `${user.email} · រក្សាទុកក្នុងឧបករណ៍រហូតដល់ Admin ត្រូវបានអនុម័ត`}
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={onSignOut}
-                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 border border-slate-200 bg-white cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>ចាកចេញ</span>
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onOpenAdminPortal}
+                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-indigo-700 hover:bg-indigo-100 border border-indigo-200 bg-indigo-50 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>
+                      {adminAccess.isApprovedAdmin ? 'គណនី Admin' : 'ស្នើសុំ / ពិនិត្យសិទ្ធិ'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 border border-slate-200 bg-white cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>ចាកចេញ</span>
+                  </button>
+                </div>
               </>
             ) : (
               <>
                 <div className="text-xs text-slate-600 leading-relaxed flex-1 min-w-[200px]">
                   <span className="font-semibold text-slate-800 block">
-                    រក្សាទុកក្នុងឧបករណ៍ ឬភ្ជាប់ Google Cloud
+                    រក្សាទុកក្នុងឧបករណ៍ ឬស្នើសុំគណនី Admin
                   </span>
                   <span>
-                    ចូលគណនី Google ដើម្បីរក្សាទុកឯកសារលើ Cloud និងប្រើបានគ្រប់ទូរស័ព្ទ/ថេប្លេត។
+                    Admin នីមួយៗមានទិន្នន័យ Cloud ដាច់ដោយឡែកពីគ្នា។ ចូលគណនី Google ដើម្បីស្នើសុំ ឬបើកទិន្នន័យផ្ទាល់ខ្លួន។
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={onSignIn}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs cursor-pointer shrink-0"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>ភ្ជាប់គណនី Google</span>
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>ភ្ជាប់គណនី Google</span>
+                  </button>
+                </div>
               </>
             )}
           </div>

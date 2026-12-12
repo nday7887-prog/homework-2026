@@ -1,14 +1,173 @@
 {
   "entities": {
+    "AdminProfile": {
+      "title": "AdminProfile",
+      "description": "Approved administrator profile and isolated workspace identity.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified Google account email of the administrator.",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Full display name of the administrator or teacher.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "schoolName": {
+          "type": "string",
+          "description": "Default school or institution name for this admin workspace.",
+          "maxLength": 200
+        },
+        "workspaceName": {
+          "type": "string",
+          "description": "Personal workspace label for this admin account.",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin"],
+          "description": "Privilege level of the administrator.",
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"],
+          "description": "Current account status.",
+          "maxLength": 20
+        },
+        "approvedBy": {
+          "type": "string",
+          "description": "UID of the Super Admin who approved or updated this account.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the admin profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the admin profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "schoolName",
+        "workspaceName",
+        "role",
+        "status",
+        "approvedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRequest": {
+      "title": "AdminRequest",
+      "description": "Access request submitted by a signed-in user seeking an independent admin workspace.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the applicant.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified Google account email of the applicant.",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Applicant full name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "schoolName": {
+          "type": "string",
+          "description": "School or organization name.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional phone number or Telegram handle.",
+          "maxLength": 60
+        },
+        "note": {
+          "type": "string",
+          "description": "Reason or additional note for the Super Admin.",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected", "revoked"],
+          "description": "Current approval workflow status.",
+          "maxLength": 20
+        },
+        "reviewedBy": {
+          "type": "string",
+          "description": "UID of the Super Admin who reviewed the request, or empty while pending.",
+          "maxLength": 128
+        },
+        "reviewNote": {
+          "type": "string",
+          "description": "Optional note from the Super Admin explaining approval, rejection, or revocation.",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "schoolName",
+        "phone",
+        "note",
+        "status",
+        "reviewedBy",
+        "reviewNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "Worksheet": {
       "title": "Worksheet",
-      "description": "A saved Khmer worksheet or exam paper created by a teacher.",
+      "description": "A saved Khmer worksheet or exam paper owned exclusively by one approved admin.",
       "type": "object",
       "properties": {
         "ownerId": {
           "type": "string",
-          "description": "Firebase Auth UID of the teacher who owns this worksheet.",
-          "maxLength": 128
+          "description": "Firebase Auth UID of the approved admin who owns this worksheet.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "title": {
           "type": "string",
@@ -70,11 +229,23 @@
     }
   },
   "firestore": {
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminProfile"
+      },
+      "description": "Active and revoked admin accounts provisioned by the Super Admin."
+    },
+    "/adminRequests/{requestUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminRequest"
+      },
+      "description": "Admin access requests keyed by applicant UID, readable only by applicant or Super Admin."
+    },
     "/worksheets/{worksheetId}": {
       "schema": {
         "$ref": "#/entities/Worksheet"
       },
-      "description": "Private library of saved worksheets and exam papers owned by authenticated teachers."
+      "description": "Isolated per-admin worksheet library; each approved admin only accesses documents where ownerId == uid."
     }
   }
 }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   Code2,
+  Crown,
   Edit3,
   Eye,
   FileDown,
@@ -11,9 +12,11 @@ import {
   Loader2,
   Printer,
   Save,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { A4PreviewPanel } from './components/A4PreviewPanel';
+import { AdminPortalModal } from './components/AdminPortalModal';
 import { EditorPanel } from './components/EditorPanel';
 import { ImportModal } from './components/ImportModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -22,10 +25,17 @@ import { SavedWorksheetsModal } from './components/SavedWorksheetsModal';
 import { ToastContainer } from './components/ToastContainer';
 import { auth, googleProvider } from './firebase';
 import {
+  AdminAccessState,
+  fetchMyAdminAccess,
+  listAdminRequestsForSuperAdmin,
+} from './services/adminService';
+import {
   SavedWorksheetRecord,
   createBlankWorksheet,
   deleteCloudWorksheet,
   deleteLocalWorksheet,
+  getScopedAutosaveKey,
+  getScopedCustomDocTypesKey,
   listCloudWorksheets,
   listLocalWorksheets,
   saveCloudWorksheet,
@@ -33,8 +43,6 @@ import {
   upsertCloudListRecord,
 } from './services/worksheetStorage';
 import {
-  AUTOSAVE_KEY,
-  CUSTOM_DOC_TYPES_KEY,
   DEFAULT_DOC_TYPES,
   Question,
   QuestionType,
@@ -48,9 +56,16 @@ import {
 import { downloadWorksheetImage, downloadWorksheetPdf } from './utils/exportCapture';
 import { exportStandaloneHTML } from './utils/worksheetIO';
 
-function loadCustomDocTypes(): string[] {
+const EMPTY_ADMIN_ACCESS: AdminAccessState = {
+  isSuperAdmin: false,
+  isApprovedAdmin: false,
+  profile: null,
+  request: null,
+};
+
+function loadScopedCustomDocTypes(uid?: string | null): string[] {
   try {
-    const raw = localStorage.getItem(CUSTOM_DOC_TYPES_KEY);
+    const raw = localStorage.getItem(getScopedCustomDocTypesKey(uid));
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -63,9 +78,9 @@ function loadCustomDocTypes(): string[] {
   return [];
 }
 
-function loadInitialWorksheet(): WorksheetData {
+function loadScopedWorksheet(uid?: string | null): WorksheetData | null {
   try {
-    const saved = localStorage.getItem(AUTOSAVE_KEY);
+    const saved = localStorage.getItem(getScopedAutosaveKey(uid));
     if (saved) {
       const parsed = JSON.parse(saved);
       if (parsed && parsed.meta && Array.isArray(parsed.sections)) {
@@ -76,26 +91,34 @@ function loadInitialWorksheet(): WorksheetData {
       }
     }
   } catch {
-    // Fallback to sample data
+    // ignore
   }
-  return getSampleData();
+  return null;
+}
+
+function loadInitialWorksheet(): WorksheetData {
+  return loadScopedWorksheet(null) || getSampleData();
 }
 
 export default function App() {
   const [worksheetState, setWorksheetState] = useState<WorksheetData>(loadInitialWorksheet);
-  const [customDocTypes, setCustomDocTypes] = useState<string[]>(loadCustomDocTypes);
+  const [customDocTypes, setCustomDocTypes] = useState<string[]>(() => loadScopedCustomDocTypes(null));
   const [showAnswerKey, setShowAnswerKey] = useState(false);
   const [mobileTab, setMobileTab] = useState<'editor' | 'preview'>('editor');
   const [promptModalOpen, setPromptModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [savedModalOpen, setSavedModalOpen] = useState(false);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [adminAccess, setAdminAccess] = useState<AdminAccessState>(EMPTY_ADMIN_ACCESS);
+  const [loadingAccess, setLoadingAccess] = useState(false);
+  const [pendingRequestCount, setPendingRequestCount] = useState(0);
   const [cloudWorksheets, setCloudWorksheets] = useState<SavedWorksheetRecord[]>([]);
   const [localWorksheets, setLocalWorksheets] = useState<SavedWorksheetRecord[]>(() =>
-    listLocalWorksheets()
+    listLocalWorksheets(null)
   );
   const [loadingCloud, setLoadingCloud] = useState(false);
   const [savingDoc, setSavingDoc] = useState(false);
@@ -110,26 +133,35 @@ export default function App() {
   const justSignedInRef = useRef<boolean>(false);
   const activeDocIdRef = useRef<string | null>(null);
   const activeDocSourceRef = useRef<'cloud' | 'local' | null>(null);
+  const currentScopeUidRef = useRef<string | null>(null);
 
   latestWorksheetRef.current = worksheetState;
   activeDocIdRef.current = activeDocId;
   activeDocSourceRef.current = activeDocSource;
 
   useEffect(() => {
+    if (!authReady && !hasUserEditedRef.current) return;
     try {
-      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(worksheetState));
+      localStorage.setItem(
+        getScopedAutosaveKey(user?.uid ?? null),
+        JSON.stringify(worksheetState)
+      );
     } catch {
       // Ignore storage quota errors
     }
-  }, [worksheetState]);
+  }, [worksheetState, authReady, user]);
 
   useEffect(() => {
+    if (!authReady) return;
     try {
-      localStorage.setItem(CUSTOM_DOC_TYPES_KEY, JSON.stringify(customDocTypes));
+      localStorage.setItem(
+        getScopedCustomDocTypesKey(user?.uid ?? null),
+        JSON.stringify(customDocTypes)
+      );
     } catch {
       // Ignore storage quota errors
     }
-  }, [customDocTypes]);
+  }, [customDocTypes, authReady, user]);
 
   const notify = useCallback(
     (message: string, type: 'success' | 'error' | 'info' = 'success') => {
@@ -180,62 +212,201 @@ export default function App() {
     [notify]
   );
 
+  const refreshPendingCount = useCallback(async (isSuperAdmin: boolean) => {
+    if (!isSuperAdmin) {
+      setPendingRequestCount(0);
+      return;
+    }
+    try {
+      const list = await listAdminRequestsForSuperAdmin();
+      setPendingRequestCount(list.filter((r) => r.status === 'pending').length);
+    } catch {
+      // ignore badge count failure
+    }
+  }, []);
+
+  const handleRefreshAdminAccess = useCallback(async () => {
+    if (!user) return;
+    setLoadingAccess(true);
+    try {
+      const access = await fetchMyAdminAccess(user);
+      setAdminAccess(access);
+      if (access.isSuperAdmin) {
+        void refreshPendingCount(true);
+      }
+      if (access.isApprovedAdmin) {
+        await refreshCloudWorksheets(user.uid);
+        notify('គណនី Admin របស់អ្នកសកម្មរួចរាល់! ទិន្នន័យ Cloud ដំណើរការធម្មតា។');
+      } else if (access.request?.status === 'pending') {
+        notify('សំណើនៅកំពុងរង់ចាំការអនុម័តពី Super Admin។', 'info');
+      } else if (access.request?.status === 'rejected') {
+        notify('សំណើត្រូវបានបដិសេធ — សូមពិនិត្យកំណត់សម្គាល់។', 'info');
+      }
+    } catch {
+      notify('មិនអាចពិនិត្យស្ថានភាព Admin បានទេ។', 'error');
+    } finally {
+      setLoadingAccess(false);
+    }
+  }, [user, refreshPendingCount, refreshCloudWorksheets, notify]);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      const prevUid = currentScopeUidRef.current;
+      const nextUid = nextUser?.uid ?? null;
+      const accountChanged = prevUid !== nextUid;
+      currentScopeUidRef.current = nextUid;
+
       setUser(nextUser);
       setAuthReady(true);
-      if (nextUser) {
-        void (async () => {
-          const items = await refreshCloudWorksheets(nextUser.uid);
-          const storedCloudId = readStoredActiveCloudId(nextUser.uid);
-          const matchedCloudDoc = storedCloudId
-            ? items.find((item) => item.id === storedCloudId)
-            : undefined;
+      setLocalWorksheets(listLocalWorksheets(nextUid));
+      setCustomDocTypes(loadScopedCustomDocTypes(nextUid));
 
-          if (justSignedInRef.current || hasUserEditedRef.current) {
+      if (!nextUser) {
+        justSignedInRef.current = false;
+        setCloudWorksheets([]);
+        setAdminAccess(EMPTY_ADMIN_ACCESS);
+        setPendingRequestCount(0);
+        if (prevUid !== null) {
+          const guestDraft = loadScopedWorksheet(null) || getSampleData();
+          lastSyncedJsonRef.current = JSON.stringify(guestDraft);
+          hasUserEditedRef.current = false;
+          setWorksheetState(guestDraft);
+          setActiveDocId(null);
+          setActiveDocSource(null);
+        }
+        return;
+      }
+
+      if (accountChanged) {
+        setCloudWorksheets([]);
+        setActiveDocId(null);
+        setActiveDocSource(null);
+      }
+
+      void (async () => {
+        setLoadingAccess(true);
+        let access = EMPTY_ADMIN_ACCESS;
+        try {
+          access = await fetchMyAdminAccess(nextUser);
+        } catch {
+          access = EMPTY_ADMIN_ACCESS;
+        } finally {
+          setLoadingAccess(false);
+        }
+
+        if (currentScopeUidRef.current !== nextUid) return;
+        setAdminAccess(access);
+        void refreshPendingCount(access.isSuperAdmin);
+
+        if (!access.isApprovedAdmin) {
+          setCloudWorksheets([]);
+          const scopedDraft = loadScopedWorksheet(nextUid);
+          if (prevUid === null && justSignedInRef.current) {
             justSignedInRef.current = false;
-            const targetId =
-              activeDocSourceRef.current === 'cloud' && activeDocIdRef.current
-                ? activeDocIdRef.current
-                : matchedCloudDoc?.id;
-            setSavingDoc(true);
-            try {
-              const currentData = latestWorksheetRef.current;
-              const saved = await saveCloudWorksheet(
-                nextUser.uid,
-                currentData,
-                targetId
+            setAdminModalOpen(true);
+            notify(
+              access.request?.status === 'pending'
+                ? 'គណនីរបស់អ្នកកំពុងរង់ចាំការអនុម័ត Admin ពី Super Admin។'
+                : 'សូមផ្ញើសំណើសុំគណនី Admin ដើម្បីបើកការរក្សាទុក Cloud ដាច់ដោយឡែក។',
+              'info'
+            );
+          } else {
+            justSignedInRef.current = false;
+            const nextData = scopedDraft || createBlankWorksheet('', nextUser.displayName || '');
+            lastSyncedJsonRef.current = JSON.stringify(nextData);
+            hasUserEditedRef.current = false;
+            setWorksheetState(nextData);
+          }
+          return;
+        }
+
+        const items = await refreshCloudWorksheets(nextUser.uid);
+        if (currentScopeUidRef.current !== nextUid) return;
+
+        const storedCloudId = readStoredActiveCloudId(nextUser.uid);
+        const matchedCloudDoc = storedCloudId
+          ? items.find((item) => item.id === storedCloudId)
+          : undefined;
+
+        const shouldSaveGuestEdits =
+          prevUid === null && (justSignedInRef.current || hasUserEditedRef.current);
+        justSignedInRef.current = false;
+
+        if (shouldSaveGuestEdits) {
+          const targetId =
+            activeDocSourceRef.current === 'cloud' && activeDocIdRef.current
+              ? activeDocIdRef.current
+              : undefined;
+          setSavingDoc(true);
+          try {
+            const currentData = latestWorksheetRef.current;
+            const saved = await saveCloudWorksheet(
+              nextUser.uid,
+              currentData,
+              targetId
+            );
+            setActiveDocId(saved.id);
+            setActiveDocSource('cloud');
+            persistActiveCloudId(nextUser.uid, saved.id);
+            setCloudWorksheets((prev) => upsertCloudListRecord(prev, saved));
+            lastSyncedJsonRef.current = JSON.stringify(currentData);
+            hasUserEditedRef.current = false;
+            notify('បានភ្ជាប់គណនី Admin និងរក្សាទុកឯកសារទៅ Cloud ផ្ទាល់ខ្លួនរួចរាល់!');
+          } catch (err) {
+            if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
+              notify(
+                'រូបភាពក្នុងឯកសារមានទំហំធំពេកសម្រាប់ Cloud — សូមបន្ថយទំហំរូបភាព ឬរក្សាទុកក្នុងឧបករណ៍។',
+                'info'
               );
-              setActiveDocId(saved.id);
-              setActiveDocSource('cloud');
-              persistActiveCloudId(nextUser.uid, saved.id);
-              setCloudWorksheets((prev) => upsertCloudListRecord(prev, saved));
-              lastSyncedJsonRef.current = JSON.stringify(currentData);
-              hasUserEditedRef.current = false;
-              notify('បានភ្ជាប់គណនី និងរក្សាទុកឯកសារស្វ័យប្រវត្តិទៅ Cloud រួចរាល់!');
-            } catch (err) {
-              if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
-                notify(
-                  'រូបភាពក្នុងឯកសារមានទំហំធំពេកសម្រាប់ Cloud — សូមបន្ថយទំហំរូបភាព ឬរក្សាទុកក្នុងឧបករណ៍។',
-                  'info'
-                );
-              }
-            } finally {
-              setSavingDoc(false);
             }
-          } else if (matchedCloudDoc && !activeDocIdRef.current) {
+          } finally {
+            setSavingDoc(false);
+          }
+        } else {
+          const scopedDraft = loadScopedWorksheet(nextUid);
+          if (scopedDraft) {
+            lastSyncedJsonRef.current = JSON.stringify(scopedDraft);
+            hasUserEditedRef.current = false;
+            setWorksheetState(scopedDraft);
+            if (matchedCloudDoc) {
+              setActiveDocId(matchedCloudDoc.id);
+              setActiveDocSource('cloud');
+            }
+          } else if (matchedCloudDoc) {
+            lastSyncedJsonRef.current = JSON.stringify(matchedCloudDoc.data);
+            hasUserEditedRef.current = false;
+            setWorksheetState(matchedCloudDoc.data);
             setActiveDocId(matchedCloudDoc.id);
             setActiveDocSource('cloud');
+          } else if (items.length > 0) {
+            lastSyncedJsonRef.current = JSON.stringify(items[0].data);
+            hasUserEditedRef.current = false;
+            setWorksheetState(items[0].data);
+            setActiveDocId(items[0].id);
+            setActiveDocSource('cloud');
+            persistActiveCloudId(nextUser.uid, items[0].id);
+          } else {
+            const freshDoc = createBlankWorksheet(
+              access.profile?.schoolName,
+              access.profile?.displayName || nextUser.displayName || ''
+            );
+            lastSyncedJsonRef.current = JSON.stringify(freshDoc);
+            hasUserEditedRef.current = false;
+            setWorksheetState(freshDoc);
           }
-        })();
-      } else {
-        setCloudWorksheets([]);
-      }
+        }
+      })();
     });
     return unsubscribe;
-  }, [refreshCloudWorksheets, readStoredActiveCloudId, persistActiveCloudId, notify]);
+  }, [
+    refreshCloudWorksheets,
+    refreshPendingCount,
+    readStoredActiveCloudId,
+    persistActiveCloudId,
+    notify,
+  ]);
 
-  // Automatic debounced Cloud saving while signed in
+  // Automatic debounced Cloud saving while signed in as an approved Admin
   useEffect(() => {
     const serialized = JSON.stringify(worksheetState);
     if (serialized === lastSyncedJsonRef.current) {
@@ -243,7 +414,7 @@ export default function App() {
     }
 
     hasUserEditedRef.current = true;
-    if (!authReady || !user) {
+    if (!authReady || !user || !adminAccess.isApprovedAdmin) {
       return;
     }
 
@@ -285,6 +456,7 @@ export default function App() {
     worksheetState,
     authReady,
     user,
+    adminAccess.isApprovedAdmin,
     readStoredActiveCloudId,
     persistActiveCloudId,
     notify,
@@ -616,22 +788,21 @@ export default function App() {
   const handleSignOut = useCallback(async () => {
     try {
       await signOut(auth);
-      if (activeDocSource === 'cloud') {
-        setActiveDocId(null);
-        setActiveDocSource(null);
-      }
+      setActiveDocId(null);
+      setActiveDocSource(null);
       notify('បានចាកចេញពីគណនី Google រួចរាល់។', 'info');
     } catch {
       notify('មិនអាចចាកចេញបានទេ។', 'error');
     }
-  }, [activeDocSource, notify]);
+  }, [notify]);
 
   const handleSaveWorksheet = useCallback(
     async (forceNewCopy = false) => {
       if (savingDoc) return;
       setSavingDoc(true);
+      const scopeUid = user?.uid ?? null;
       try {
-        if (user) {
+        if (user && adminAccess.isApprovedAdmin) {
           const targetCloudId =
             !forceNewCopy && activeDocSource === 'cloud' && activeDocId
               ? activeDocId
@@ -650,14 +821,14 @@ export default function App() {
             hasUserEditedRef.current = false;
             notify(
               targetCloudId
-                ? 'បានធ្វើបច្ចុប្បន្នភាពឯកសារលើ Cloud រួចរាល់!'
-                : 'បានរក្សាទុកឯកសារទៅក្នុង Cloud រួចរាល់!'
+                ? 'បានធ្វើបច្ចុប្បន្នភាពឯកសារលើ Cloud ផ្ទាល់ខ្លួនរួចរាល់!'
+                : 'បានរក្សាទុកឯកសារទៅក្នុង Cloud ផ្ទាល់ខ្លួនរួចរាល់!'
             );
             return;
           } catch (err) {
             if (err instanceof Error && err.message === 'PAYLOAD_TOO_LARGE') {
-              const localSaved = saveLocalWorksheet(worksheetState);
-              setLocalWorksheets(listLocalWorksheets());
+              const localSaved = saveLocalWorksheet(worksheetState, undefined, scopeUid);
+              setLocalWorksheets(listLocalWorksheets(scopeUid));
               setActiveDocId(localSaved.id);
               setActiveDocSource('local');
               lastSyncedJsonRef.current = JSON.stringify(worksheetState);
@@ -675,16 +846,18 @@ export default function App() {
             !forceNewCopy && activeDocSource === 'local' && activeDocId
               ? activeDocId
               : undefined;
-          const saved = saveLocalWorksheet(worksheetState, targetLocalId);
-          setLocalWorksheets(listLocalWorksheets());
+          const saved = saveLocalWorksheet(worksheetState, targetLocalId, scopeUid);
+          setLocalWorksheets(listLocalWorksheets(scopeUid));
           setActiveDocId(saved.id);
           setActiveDocSource('local');
           lastSyncedJsonRef.current = JSON.stringify(worksheetState);
           hasUserEditedRef.current = false;
           notify(
-            targetLocalId
-              ? 'បានធ្វើបច្ចុប្បន្នភាពឯកសារក្នុងឧបករណ៍រួចរាល់!'
-              : 'បានរក្សាទុកឯកសារក្នុងឧបករណ៍រួចរាល់!'
+            user && !adminAccess.isApprovedAdmin
+              ? 'បានរក្សាទុកក្នុងឧបករណ៍ (Cloud នឹងដំណើរការក្រោយ Admin ត្រូវបានអនុម័ត)។'
+              : targetLocalId
+                ? 'បានធ្វើបច្ចុប្បន្នភាពឯកសារក្នុងឧបករណ៍រួចរាល់!'
+                : 'បានរក្សាទុកឯកសារក្នុងឧបករណ៍រួចរាល់!'
           );
         }
       } catch {
@@ -696,6 +869,7 @@ export default function App() {
     [
       savingDoc,
       user,
+      adminAccess.isApprovedAdmin,
       activeDocSource,
       activeDocId,
       worksheetState,
@@ -705,7 +879,10 @@ export default function App() {
   );
 
   const handleCreateNewWorksheet = useCallback(() => {
-    const blank = createBlankWorksheet();
+    const blank = createBlankWorksheet(
+      adminAccess.profile?.schoolName,
+      adminAccess.profile?.displayName
+    );
     lastSyncedJsonRef.current = JSON.stringify(blank);
     hasUserEditedRef.current = false;
     setWorksheetState(blank);
@@ -717,7 +894,7 @@ export default function App() {
     setSavedModalOpen(false);
     setMobileTab('editor');
     notify('បានបង្កើតឯកសារថ្មីទទេរួចរាល់!');
-  }, [user, persistActiveCloudId, notify]);
+  }, [user, adminAccess.profile, persistActiveCloudId, notify]);
 
   const handleOpenSavedWorksheet = useCallback(
     (record: SavedWorksheetRecord) => {
@@ -737,13 +914,14 @@ export default function App() {
 
   const handleDeleteSavedWorksheet = useCallback(
     async (record: SavedWorksheetRecord) => {
+      const scopeUid = user?.uid ?? null;
       try {
         if (record.source === 'cloud') {
           await deleteCloudWorksheet(record.id);
           setCloudWorksheets((prev) => prev.filter((item) => item.id !== record.id));
         } else {
-          deleteLocalWorksheet(record.id);
-          setLocalWorksheets(listLocalWorksheets());
+          deleteLocalWorksheet(record.id, scopeUid);
+          setLocalWorksheets(listLocalWorksheets(scopeUid));
         }
         if (activeDocId === record.id && activeDocSource === record.source) {
           setActiveDocId(null);
@@ -792,6 +970,37 @@ export default function App() {
         {/* Tablet & Desktop Action Buttons */}
         <div className="hidden md:flex items-center gap-1.5 shrink-0">
           <PWAInstallButton />
+          <button
+            type="button"
+            onClick={() => setAdminModalOpen(true)}
+            className={`relative min-h-[40px] flex items-center gap-1.5 text-xs font-medium px-2.5 lg:px-3 py-2 rounded-xl border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              adminAccess.isSuperAdmin
+                ? 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'
+                : adminAccess.isApprovedAdmin
+                  ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                  : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+            }`}
+            title="គណនី Admin និងការអនុម័ត"
+          >
+            {adminAccess.isSuperAdmin ? (
+              <Crown className="w-4 h-4 text-amber-400" />
+            ) : (
+              <ShieldCheck className="w-4 h-4" />
+            )}
+            <span className="hidden lg:inline">
+              {adminAccess.isSuperAdmin
+                ? 'Super Admin'
+                : adminAccess.isApprovedAdmin
+                  ? 'គណនី Admin'
+                  : 'ស្នើសុំ Admin'}
+            </span>
+            {adminAccess.isSuperAdmin && pendingRequestCount > 0 && (
+              <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full tabular-nums">
+                {pendingRequestCount}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             disabled={savingDoc}
@@ -891,9 +1100,33 @@ export default function App() {
           <PWAInstallButton />
           <button
             type="button"
+            onClick={() => setAdminModalOpen(true)}
+            className={`relative min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl border cursor-pointer ${
+              adminAccess.isSuperAdmin
+                ? 'bg-slate-900 text-white border-slate-900'
+                : adminAccess.isApprovedAdmin
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+            }`}
+            title="គណនី Admin និងការអនុម័ត"
+            aria-label="គណនី Admin"
+          >
+            {adminAccess.isSuperAdmin ? (
+              <Crown className="w-4 h-4 text-amber-400" />
+            ) : (
+              <ShieldCheck className="w-4 h-4" />
+            )}
+            {adminAccess.isSuperAdmin && pendingRequestCount > 0 && (
+              <span className="absolute -top-1 -right-1 bg-amber-500 text-white text-[9px] font-bold min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center tabular-nums">
+                {pendingRequestCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             disabled={savingDoc}
             onClick={() => void handleSaveWorksheet(false)}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-xl shadow-xs cursor-pointer"
+            className="min-w-[38px] min-h-[38px] flex items-center justify-center bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-xl shadow-xs cursor-pointer"
             title="រក្សាទុក"
             aria-label="រក្សាទុក"
           >
@@ -906,7 +1139,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleExportHtml}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-white rounded-xl shadow-xs cursor-pointer"
+            className="min-w-[38px] min-h-[38px] flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-white rounded-xl shadow-xs cursor-pointer"
             title="ទាញយក HTML"
             aria-label="ទាញយក HTML"
           >
@@ -916,7 +1149,7 @@ export default function App() {
             type="button"
             disabled={exportingFormat !== null}
             onClick={() => void handleDownloadPdf()}
-            className="min-h-[40px] flex items-center gap-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold px-2.5 py-2 rounded-xl shadow-xs whitespace-nowrap cursor-pointer"
+            className="min-h-[38px] flex items-center gap-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-semibold px-2.5 py-2 rounded-xl shadow-xs whitespace-nowrap cursor-pointer"
           >
             {exportingFormat === 'pdf' ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1092,6 +1325,7 @@ export default function App() {
         open={savedModalOpen}
         user={user}
         authReady={authReady}
+        adminAccess={adminAccess}
         loadingCloud={loadingCloud}
         saving={savingDoc}
         activeDocId={activeDocId}
@@ -1101,11 +1335,53 @@ export default function App() {
         onClose={() => setSavedModalOpen(false)}
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
+        onOpenAdminPortal={() => {
+          setSavedModalOpen(false);
+          setAdminModalOpen(true);
+        }}
         onSaveCurrent={() => void handleSaveWorksheet(false)}
         onSaveAsNew={() => void handleSaveWorksheet(true)}
         onCreateNew={handleCreateNewWorksheet}
         onOpenWorksheet={handleOpenSavedWorksheet}
         onDeleteWorksheet={(record) => void handleDeleteSavedWorksheet(record)}
+      />
+
+      <AdminPortalModal
+        open={adminModalOpen}
+        user={user}
+        authReady={authReady}
+        adminAccess={adminAccess}
+        loadingAccess={loadingAccess}
+        ownCloudCount={cloudWorksheets.length}
+        ownLocalCount={localWorksheets.length}
+        defaultSchoolName={worksheetState.meta.schoolName}
+        defaultTeacherName={worksheetState.meta.teacherName}
+        onClose={() => {
+          setAdminModalOpen(false);
+          if (adminAccess.isSuperAdmin) {
+            void refreshPendingCount(true);
+          }
+        }}
+        onSignIn={() => void handleSignIn()}
+        onSignOut={() => void handleSignOut()}
+        onRefreshAccess={handleRefreshAdminAccess}
+        onAccessUpdated={(next) => {
+          setAdminAccess(next);
+          if (next.isSuperAdmin) {
+            void refreshPendingCount(true);
+          }
+        }}
+        onApplyProfileToWorksheet={(schoolName, teacherName) => {
+          setWorksheetState((prev) => ({
+            ...prev,
+            meta: {
+              ...prev.meta,
+              ...(schoolName.trim() ? { schoolName: schoolName.trim() } : {}),
+              ...(teacherName.trim() ? { teacherName: teacherName.trim() } : {}),
+            },
+          }));
+        }}
+        onNotify={notify}
       />
     </div>
   );
