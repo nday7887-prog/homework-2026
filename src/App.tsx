@@ -768,8 +768,15 @@ export default function App() {
       <header className="bg-white border-b border-slate-200 px-3 sm:px-4 h-13 md:h-auto md:py-2.5 flex items-center justify-between gap-3 shrink-0 z-20 no-print">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <img
-            src="/icon.svg"
+            src={`${import.meta.env.BASE_URL}icon.svg`}
             alt="Logo ប្រព័ន្ធបង្កើតកិច្ចការ និងវិញ្ញាសា"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (!img.dataset.fallback) {
+                img.dataset.fallback = '1';
+                img.src = `${import.meta.env.BASE_URL}pwa-192x192.png`;
+              }
+            }}
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl shadow-xs shrink-0"
           />
           <div className="min-w-0">

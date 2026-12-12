@@ -43,7 +43,7 @@ export const PWAInstallButton: React.FC = () => {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src="/pwa-192x192.png"
+                    src={`${import.meta.env.BASE_URL}pwa-192x192.png`}
                     alt="Logo កម្មវិធី"
                     className="w-10 h-10 rounded-xl shadow-xs"
                   />
