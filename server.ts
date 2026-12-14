@@ -104,6 +104,12 @@ ${referenceInstruction}
    - "tf": សំណួរត្រូវ ឬ ខុស (ត្រូវមាន correctBool: true/false និង answerExplanation)
    - "blank": សំណួរបំពេញចន្លោះ (ប្រើចំណុច ......... ក្នុង prompt និងដាក់ចម្លើយក្នុង answerText)
    - "essay": សំណួរសរសេរ ឬ លំហាត់ដោះស្រាយ (ត្រូវមាន spaceStyle: "lines" ឬ "grid", spaceHeight: 4-6, និង answerText ជាដំណោះស្រាយលម្អិត)
+   - "problem": ចំណោទតាមទម្រង់សាលាខ្មែរ (ប្រអប់ឆ្វេង «ធ្វើប្រមាណវិធី៖» + ប្រអប់ស្តាំ «របៀបឆ្លើយ៖» + បន្ទាត់ «ឆ្លើយថា៖ ... [ប្រអប់ចម្លើយ]»)។ ត្រូវមាន៖
+     * spaceStyle: "lines" ឬ "grid", spaceHeight: 4-5
+     * problemShowExample: false (ដាក់ true លុះត្រាតែជាឧទាហរណ៍បង្ហាញដំណោះស្រាយជានិច្ច)
+     * problemSteps: បញ្ជីជំហានដោះស្រាយ [{ id, statement: "ឃ្លារក...", equation: "សមីការជួរដេក...", verticalTop: "លេខលើ", verticalOp: "+"|"-"|"×"|"÷"|"", verticalBottom: "លេខក្រោម", verticalResult: "លទ្ធផល" }]
+     * problemAnswerPrefix: "ឃ្លាមុនប្រអប់ចម្លើយ..." (ឧ. "ម៉ាក់បូណាលក់អង្ករអស់")
+     * problemAnswerValue: "ចម្លើយក្នុងប្រអប់..." (ឧ. "68គ.ក")
 4. ឆ្លើយតបជា JSON តាម schema ដែលបានកំណត់ប៉ុណ្ណោះ។`;
 
       parts.push({ text: promptText });
@@ -160,6 +166,24 @@ ${referenceInstruction}
                           answerText: { type: Type.STRING },
                           spaceStyle: { type: Type.STRING },
                           spaceHeight: { type: Type.INTEGER },
+                          problemShowExample: { type: Type.BOOLEAN },
+                          problemAnswerPrefix: { type: Type.STRING },
+                          problemAnswerValue: { type: Type.STRING },
+                          problemSteps: {
+                            type: Type.ARRAY,
+                            items: {
+                              type: Type.OBJECT,
+                              properties: {
+                                id: { type: Type.STRING },
+                                statement: { type: Type.STRING },
+                                equation: { type: Type.STRING },
+                                verticalTop: { type: Type.STRING },
+                                verticalOp: { type: Type.STRING },
+                                verticalBottom: { type: Type.STRING },
+                                verticalResult: { type: Type.STRING },
+                              },
+                            },
+                          },
                         },
                         required: ['id', 'type', 'points', 'prompt'],
                       },

@@ -64,13 +64,15 @@ function formatQuestionCounts(
   mcq: number,
   tf: number,
   blank: number,
-  essay: number
+  essay: number,
+  problem: number
 ): string {
   const parts: string[] = [];
   if (mcq > 0) parts.push(`ពហុជ្រើសរើស ${toKhmerNum(mcq)}សំណួរ`);
   if (tf > 0) parts.push(`ត្រូវ/ខុស ${toKhmerNum(tf)}សំណួរ`);
   if (blank > 0) parts.push(`បំពេញចន្លោះ ${toKhmerNum(blank)}សំណួរ`);
   if (essay > 0) parts.push(`លំហាត់ដោះស្រាយ ${toKhmerNum(essay)}សំណួរ`);
+  if (problem > 0) parts.push(`ចំណោទ ${toKhmerNum(problem)}សំណួរ`);
   return parts.join(', ');
 }
 
@@ -107,10 +109,11 @@ export const PromptModal: React.FC<PromptModalProps> = ({
     mcq: 4,
     tf: 2,
     blank: 2,
-    essay: 2,
+    essay: 1,
+    problem: 1,
   });
   const [customCountsDraft, setCustomCountsDraft] = useState<string>(() =>
-    formatQuestionCounts(4, 2, 2, 2)
+    formatQuestionCounts(4, 2, 2, 1, 1)
   );
 
   // Reference image / document reading for exact or similar exercises
@@ -202,7 +205,13 @@ export const PromptModal: React.FC<PromptModalProps> = ({
         [key]: Math.max(0, Math.min(30, prev[key] + delta)),
       };
       setCustomCountsDraft(
-        formatQuestionCounts(next.mcq, next.tf, next.blank, next.essay)
+        formatQuestionCounts(
+          next.mcq,
+          next.tf,
+          next.blank,
+          next.essay,
+          next.problem
+        )
       );
       return next;
     });
@@ -690,14 +699,15 @@ export const PromptModal: React.FC<PromptModalProps> = ({
                     បង្កើតជម្រើសចំនួនសំណួរថ្មី៖
                   </div>
 
-                  {/* Quick steppers for 4 types */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {/* Quick steppers for 5 types */}
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     {(
                       [
                         { key: 'mcq', label: 'ពហុជ្រើសរើស' },
                         { key: 'tf', label: 'ត្រូវ/ខុស' },
                         { key: 'blank', label: 'បំពេញចន្លោះ' },
                         { key: 'essay', label: 'ដោះស្រាយ' },
+                        { key: 'problem', label: 'ចំណោទ' },
                       ] as const
                     ).map((item) => (
                       <div

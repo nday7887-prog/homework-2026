@@ -1,6 +1,18 @@
-export type QuestionType = 'mcq' | 'tf' | 'blank' | 'essay';
+export type QuestionType = 'mcq' | 'tf' | 'blank' | 'essay' | 'problem';
 
 export type SpaceStyle = 'lines' | 'grid' | 'blank' | 'none';
+
+export type VerticalOperator = '+' | '-' | '×' | '÷' | '';
+
+export interface ProblemStep {
+  id: string;
+  statement: string;
+  equation: string;
+  verticalTop?: string;
+  verticalOp?: VerticalOperator;
+  verticalBottom?: string;
+  verticalResult?: string;
+}
 
 export interface WorksheetMeta {
   docType: string;
@@ -40,6 +52,10 @@ export interface Question {
   answerText?: string;
   spaceStyle?: SpaceStyle;
   spaceHeight?: number;
+  problemSteps?: ProblemStep[];
+  problemAnswerPrefix?: string;
+  problemAnswerValue?: string;
+  problemShowExample?: boolean;
 }
 
 export interface WorksheetSection {
@@ -79,9 +95,11 @@ export const DIFFICULTY_LEVELS: Array<{ id: string; label: string; shortLabel: s
 
 export const DEFAULT_QUESTION_COUNT_PRESETS: string[] = [
   'ពហុជ្រើសរើស ៤សំណួរ, ត្រូវ/ខុស ៣សំណួរ, បំពេញចន្លោះ ៣សំណួរ, លំហាត់ដោះស្រាយ ២សំណួរ',
+  'ពហុជ្រើសរើស ៤សំណួរ, បំពេញចន្លោះ ២សំណួរ, ចំណោទ ២សំណួរ',
   'ពហុជ្រើសរើស ៥សំណួរ, ត្រូវ/ខុស ៥សំណួរ',
   'ពហុជ្រើសរើស ៥សំណួរ, បំពេញចន្លោះ ៣សំណួរ, លំហាត់ដោះស្រាយ ២សំណួរ',
   'ពហុជ្រើសរើស ១០សំណួរ',
+  'ចំណោទ ៣សំណួរ (ធ្វើប្រមាណវិធី និងរបៀបឆ្លើយ)',
   'លំហាត់ដោះស្រាយ ៤សំណួរ (សរសេរលម្អិត)',
 ];
 

@@ -500,6 +500,173 @@ export const A4PreviewPanel: React.FC<A4PreviewPanelProps> = ({
                               )}
                             </>
                           )}
+
+                          {/* Khmer Word Problem (ចំណោទ៖ ធ្វើប្រមាណវិធី + របៀបឆ្លើយ) */}
+                          {q.type === 'problem' && (() => {
+                            const showSolution = showAnswerKey || Boolean(q.problemShowExample);
+                            const steps = q.problemSteps || [];
+                            const calcSteps = steps.filter(
+                              (st) =>
+                                Boolean(st.verticalTop?.trim()) ||
+                                Boolean(st.verticalBottom?.trim()) ||
+                                Boolean(st.verticalResult?.trim())
+                            );
+                            const studentHeightPx = Math.max(84, (q.spaceHeight || 4) * 28);
+
+                            return (
+                              <div className="mt-2 ml-4 grid grid-cols-[27%_1fr] gap-3 items-stretch avoid-break">
+                                {/* Left Card: ធ្វើប្រមាណវិធី៖ */}
+                                <div className="rounded-xl border border-slate-300 bg-slate-100/90 px-3 py-2.5 flex flex-col">
+                                  <div className="font-bold text-[13px] text-slate-900 mb-2">
+                                    ធ្វើប្រមាណវិធី៖
+                                  </div>
+
+                                  {showSolution ? (
+                                    calcSteps.length > 0 ? (
+                                      <div className="space-y-3 flex-1 flex flex-col justify-start">
+                                        {calcSteps.map((st, stIdx) => {
+                                          const isDivision = st.verticalOp === '÷';
+                                          return (
+                                            <div
+                                              key={st.id || stIdx}
+                                              className="flex flex-col items-center"
+                                            >
+                                              {calcSteps.length > 1 && (
+                                                <div className="self-start text-[11px] font-semibold text-slate-500 mb-0.5">
+                                                  {toKhmerNum(stIdx + 1)})
+                                                </div>
+                                              )}
+                                              {isDivision ? (
+                                                <div className="inline-grid grid-cols-[auto_auto] text-[14px] leading-snug text-slate-900 tabular-nums">
+                                                  <div className="pr-2.5 text-right border-r-[1.5px] border-slate-900 pb-0.5 min-w-[32px]">
+                                                    {st.verticalTop || '\u00A0'}
+                                                  </div>
+                                                  <div className="pl-2.5 text-left border-b-[1.5px] border-slate-900 pb-0.5 min-w-[32px]">
+                                                    {st.verticalBottom || '\u00A0'}
+                                                  </div>
+                                                  <div className="pr-2.5 text-right border-r-[1.5px] border-slate-900 pt-0.5">
+                                                    &nbsp;
+                                                  </div>
+                                                  <div className="pl-2.5 text-left pt-0.5 font-medium">
+                                                    {st.verticalResult || ''}
+                                                  </div>
+                                                </div>
+                                              ) : (
+                                                <div className="inline-grid grid-cols-[auto_1fr] items-baseline gap-x-1.5 text-[14px] leading-snug text-slate-900 tabular-nums">
+                                                  <span />
+                                                  <span className="text-right tracking-wide">
+                                                    {st.verticalTop || ''}
+                                                  </span>
+                                                  <span className="font-semibold text-right">
+                                                    {st.verticalOp || ''}
+                                                  </span>
+                                                  <span className="text-right border-b-[1.5px] border-slate-900 pb-0.5 tracking-wide min-w-[32px]">
+                                                    {st.verticalBottom || ''}
+                                                  </span>
+                                                  {st.verticalResult ? (
+                                                    <>
+                                                      <span />
+                                                      <span className="text-right pt-0.5 tracking-wide font-medium">
+                                                        {st.verticalResult}
+                                                      </span>
+                                                    </>
+                                                  ) : null}
+                                                </div>
+                                              )}
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    ) : (
+                                      <div className="flex-1 min-h-[72px]" />
+                                    )
+                                  ) : (
+                                    <div
+                                      className={`flex-1 rounded ${
+                                        q.spaceStyle === 'grid'
+                                          ? 'answer-grid bg-white/70'
+                                          : ''
+                                      }`}
+                                      style={{ minHeight: `${studentHeightPx}px` }}
+                                    />
+                                  )}
+                                </div>
+
+                                {/* Right Card: របៀបឆ្លើយ៖ */}
+                                <div className="rounded-xl border border-slate-300 bg-slate-100/90 px-3.5 py-2.5 flex flex-col justify-between">
+                                  <div>
+                                    <div className="font-bold text-[13px] text-slate-900 mb-1.5">
+                                      របៀបឆ្លើយ៖
+                                    </div>
+
+                                    {showSolution ? (
+                                      <div className="space-y-2 text-[13.5px] text-slate-900 leading-relaxed">
+                                        {steps.length > 0 ? (
+                                          steps.map((st, stIdx) => (
+                                            <div key={st.id || stIdx} className="space-y-0.5">
+                                              {st.statement && (
+                                                <div>
+                                                  <MathText text={st.statement} multiline />
+                                                </div>
+                                              )}
+                                              {st.equation && (
+                                                <div className="font-medium">
+                                                  <MathText text={st.equation} multiline />
+                                                </div>
+                                              )}
+                                            </div>
+                                          ))
+                                        ) : q.answerText ? (
+                                          <MathText text={q.answerText} multiline />
+                                        ) : null}
+                                      </div>
+                                    ) : (
+                                      <div
+                                        className={
+                                          q.spaceStyle === 'grid'
+                                            ? 'answer-grid bg-white/70 rounded'
+                                            : q.spaceStyle === 'blank'
+                                              ? ''
+                                              : 'answer-lines'
+                                        }
+                                        style={{
+                                          height: `${Math.max(56, studentHeightPx - 36)}px`,
+                                        }}
+                                      />
+                                    )}
+                                  </div>
+
+                                  {/* Final Answer Line: ឆ្លើយថា៖ ... [ Box ] */}
+                                  <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px] text-slate-900">
+                                    <span className="font-bold underline decoration-slate-900 underline-offset-4 shrink-0">
+                                      ឆ្លើយថា៖
+                                    </span>
+                                    {showSolution ? (
+                                      <>
+                                        {q.problemAnswerPrefix && (
+                                          <span>
+                                            <MathText text={q.problemAnswerPrefix} />
+                                          </span>
+                                        )}
+                                        <span className="inline-flex items-center justify-center min-w-[84px] px-3 py-0.5 bg-white border border-slate-700 font-medium text-slate-900">
+                                          {q.problemAnswerValue ? (
+                                            <MathText text={q.problemAnswerValue} />
+                                          ) : (
+                                            '\u00A0'
+                                          )}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <span className="flex-1 min-w-[100px] border-b border-dotted border-slate-500 h-5" />
+                                        <span className="inline-block min-w-[88px] h-7 bg-white border border-slate-700 shrink-0" />
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
                       );
                     })}

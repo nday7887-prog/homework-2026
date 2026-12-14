@@ -120,11 +120,39 @@ export function buildAIPrompt(config: PromptGeneratorConfig): string {
         {
           "id": "q-4",
           "type": "essay",
-          "points": 4,
+          "points": 2,
           "prompt": "ប្រធានលំហាត់...",
           "spaceStyle": "lines",
           "spaceHeight": 5,
           "answerText": "ដំណោះស្រាយលម្អិត..."
+        }
+      ]
+    },
+    {
+      "id": "sec-5",
+      "title": "ចំណោទ (ធ្វើប្រមាណវិធី និងរបៀបឆ្លើយ)",
+      "questions": [
+        {
+          "id": "q-5",
+          "type": "problem",
+          "points": 2,
+          "prompt": "ចំណោទ៖ ម៉ាក់បូណាលក់អង្ករពេលព្រឹកបាន 25គ.ក និងពេលរសៀលបាន 43គ.ក។ តើគាត់លក់អង្ករបានសរុបប៉ុន្មានគីឡូក្រាម?",
+          "spaceStyle": "lines",
+          "spaceHeight": 4,
+          "problemShowExample": false,
+          "problemSteps": [
+            {
+              "id": "step-1",
+              "statement": "រកទម្ងន់អង្ករសរុបដែលម៉ាក់បូណាលក់អស់នៅថ្ងៃអាទិត្យ",
+              "equation": "25គ.ក + 43គ.ក = 68គ.ក",
+              "verticalTop": "25",
+              "verticalOp": "+",
+              "verticalBottom": "43",
+              "verticalResult": "68"
+            }
+          ],
+          "problemAnswerPrefix": "ម៉ាក់បូណាលក់អង្ករអស់",
+          "problemAnswerValue": "68គ.ក"
         }
       ]
     }
@@ -310,7 +338,8 @@ export function exportStandaloneHTML(
       .sheet-viewport { overflow: visible !important; padding: 0 !important; }
       .sheet-scale-box { width: auto !important; height: auto !important; margin: 0 !important; }
       .sheet-scale-inner { width: 100% !important; transform: none !important; }
-      .a4-sheet { width: 100% !important; min-height: auto !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; }
+      .a4-sheet { width: 100% !important; min-height: auto !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .a4-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       @page { size: A4 portrait; margin: 14mm 16mm; }
     }
   </style>

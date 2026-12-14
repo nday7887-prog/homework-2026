@@ -624,7 +624,7 @@ export default function App() {
     const base: Question = {
       id: `q-${Date.now()}`,
       type,
-      points: type === 'essay' ? 2 : 1,
+      points: type === 'essay' || type === 'problem' ? 2 : 1,
       prompt: '',
     };
     if (type === 'mcq') {
@@ -641,6 +641,24 @@ export default function App() {
       base.spaceStyle = 'lines';
       base.spaceHeight = 4;
       base.answerText = '';
+    } else if (type === 'problem') {
+      base.prompt = 'ចំណោទ៖ ';
+      base.spaceStyle = 'lines';
+      base.spaceHeight = 4;
+      base.problemShowExample = false;
+      base.problemSteps = [
+        {
+          id: `step-${Date.now()}`,
+          statement: '',
+          equation: '',
+          verticalTop: '',
+          verticalOp: '+',
+          verticalBottom: '',
+          verticalResult: '',
+        },
+      ];
+      base.problemAnswerPrefix = '';
+      base.problemAnswerValue = '';
     }
 
     setWorksheetState((prev) => {

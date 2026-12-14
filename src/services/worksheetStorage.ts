@@ -13,7 +13,9 @@ import {
 } from 'firebase/firestore';
 import { OperationType, db, handleFirestoreError } from '../firebase';
 import {
+  ProblemStep,
   Question,
+  VerticalOperator,
   WorksheetData,
   WorksheetMeta,
   WorksheetSection,
@@ -97,6 +99,30 @@ function sanitizeMeta(meta: WorksheetMeta): WorksheetMeta {
   return sanitized;
 }
 
+function normalizeOperator(op: unknown): VerticalOperator {
+  const s = String(op ?? '').trim();
+  if (s === '+' || s === '-' || s === '×' || s === '÷') return s;
+  if (s === '*' || s === 'x' || s === 'X') return '×';
+  if (s === '/') return '÷';
+  return '';
+}
+
+function sanitizeProblemSteps(steps: unknown): ProblemStep[] {
+  if (!Array.isArray(steps)) return [];
+  return steps.slice(0, 10).map((raw, idx) => {
+    const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    return {
+      id: cleanString(s.id || `step-${idx + 1}`, 64) || `step-${idx + 1}`,
+      statement: cleanString(s.statement, 500),
+      equation: cleanString(s.equation, 300),
+      verticalTop: cleanString(s.verticalTop, 60),
+      verticalOp: normalizeOperator(s.verticalOp),
+      verticalBottom: cleanString(s.verticalBottom, 60),
+      verticalResult: cleanString(s.verticalResult, 60),
+    };
+  });
+}
+
 function sanitizeQuestion(q: Question, idx: number): Question {
   const clean: Question = {
     id: cleanString(q.id || `q-${Date.now()}-${idx}`, 128) || `q-${idx}`,
@@ -121,6 +147,14 @@ function sanitizeQuestion(q: Question, idx: number): Question {
   } else if (q.type === 'essay') {
     clean.spaceStyle = q.spaceStyle || 'lines';
     clean.spaceHeight = typeof q.spaceHeight === 'number' ? q.spaceHeight : 4;
+    if (q.answerText) clean.answerText = String(q.answerText);
+  } else if (q.type === 'problem') {
+    clean.spaceStyle = q.spaceStyle || 'lines';
+    clean.spaceHeight = typeof q.spaceHeight === 'number' ? q.spaceHeight : 4;
+    clean.problemSteps = sanitizeProblemSteps(q.problemSteps);
+    clean.problemAnswerPrefix = cleanString(q.problemAnswerPrefix, 300);
+    clean.problemAnswerValue = cleanString(q.problemAnswerValue, 120);
+    clean.problemShowExample = Boolean(q.problemShowExample);
     if (q.answerText) clean.answerText = String(q.answerText);
   }
   return clean;

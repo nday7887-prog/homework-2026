@@ -23,9 +23,11 @@ import {
   KHMER_LETTERS,
   KHMER_ROMAN,
   MAX_TOTAL_SCORE,
+  ProblemStep,
   Question,
   QuestionType,
   SpaceStyle,
+  VerticalOperator,
   WorksheetData,
   WorksheetMeta,
   calculateTotalScore,
@@ -78,6 +80,7 @@ const QUESTION_TYPE_META: Record<
   tf: { label: 'ត្រូវ / ខុស', textClass: 'text-emerald-700' },
   blank: { label: 'បំពេញចន្លោះ', textClass: 'text-amber-700' },
   essay: { label: 'សរសេរ / លំហាត់', textClass: 'text-violet-700' },
+  problem: { label: 'ចំណោទ (ដោះស្រាយ)', textClass: 'text-teal-700' },
 };
 
 const IMAGE_SIZE_PRESETS = [
@@ -1009,6 +1012,304 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                           </div>
                         </div>
                       )}
+                      {q.type === 'problem' && (() => {
+                        const steps: ProblemStep[] =
+                          q.problemSteps && q.problemSteps.length > 0
+                            ? q.problemSteps
+                            : [
+                                {
+                                  id: 'step-1',
+                                  statement: '',
+                                  equation: '',
+                                  verticalTop: '',
+                                  verticalOp: '+',
+                                  verticalBottom: '',
+                                  verticalResult: '',
+                                },
+                              ];
+
+                        const updateStep = (
+                          stepIdx: number,
+                          field: keyof ProblemStep,
+                          value: string
+                        ) => {
+                          const nextSteps = steps.map((st, idx) =>
+                            idx === stepIdx ? { ...st, [field]: value } : st
+                          );
+                          onUpdateQuestion(sIdx, qIdx, 'problemSteps', nextSteps);
+                        };
+
+                        const addStep = () => {
+                          const nextSteps: ProblemStep[] = [
+                            ...steps,
+                            {
+                              id: `step-${Date.now()}`,
+                              statement: '',
+                              equation: '',
+                              verticalTop: '',
+                              verticalOp: '+',
+                              verticalBottom: '',
+                              verticalResult: '',
+                            },
+                          ];
+                          onUpdateQuestion(sIdx, qIdx, 'problemSteps', nextSteps);
+                        };
+
+                        const removeStep = (stepIdx: number) => {
+                          if (steps.length <= 1) return;
+                          onUpdateQuestion(
+                            sIdx,
+                            qIdx,
+                            'problemSteps',
+                            steps.filter((_, idx) => idx !== stepIdx)
+                          );
+                        };
+
+                        const fillSampleProblem = () => {
+                          if (!q.prompt.trim() || q.prompt.trim() === 'ចំណោទ៖') {
+                            onUpdateQuestion(
+                              sIdx,
+                              qIdx,
+                              'prompt',
+                              'ចំណោទ៖ កាលពីថ្ងៃអាទិត្យ ម៉ាក់បូណាលក់អង្ករពេលព្រឹកបាន 25គ.ក និងពេលរសៀលបាន 43គ.ក។ តើនៅថ្ងៃអាទិត្យ ម៉ាក់បូណាលក់អង្ករអស់ប៉ុន្មានគីឡូក្រាម?'
+                            );
+                          }
+                          onUpdateQuestion(sIdx, qIdx, 'problemSteps', [
+                            {
+                              id: `step-${Date.now()}`,
+                              statement: 'រកទម្ងន់អង្ករសរុបដែលម៉ាក់បូណាលក់អស់នៅថ្ងៃអាទិត្យ',
+                              equation: '25គ.ក + 43គ.ក = 68គ.ក',
+                              verticalTop: '25',
+                              verticalOp: '+',
+                              verticalBottom: '43',
+                              verticalResult: '68',
+                            },
+                          ]);
+                          onUpdateQuestion(sIdx, qIdx, 'problemAnswerPrefix', 'ម៉ាក់បូណាលក់អង្ករអស់');
+                          onUpdateQuestion(sIdx, qIdx, 'problemAnswerValue', '68គ.ក');
+                        };
+
+                        return (
+                          <div className="space-y-3 bg-teal-50/40 border border-teal-200 rounded-xl p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <label className="inline-flex items-center gap-2 text-xs font-medium text-teal-900 cursor-pointer min-h-[32px]">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(q.problemShowExample)}
+                                  onChange={(e) =>
+                                    onUpdateQuestion(
+                                      sIdx,
+                                      qIdx,
+                                      'problemShowExample',
+                                      e.target.checked
+                                    )
+                                  }
+                                  className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500"
+                                />
+                                <span>បង្ហាញដំណោះស្រាយជានិច្ច (ឧទាហរណ៍មេរៀន)</span>
+                              </label>
+                              <button
+                                type="button"
+                                onClick={fillSampleProblem}
+                                className="min-h-[30px] px-2.5 py-1 rounded-lg bg-white hover:bg-teal-50 border border-teal-200 text-teal-700 text-[11px] font-semibold cursor-pointer"
+                              >
+                                បំពេញគំរូ
+                              </button>
+                            </div>
+
+                            {!q.problemShowExample && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white border border-teal-100 rounded-xl p-2.5">
+                                <div>
+                                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                    ទម្រង់កន្លែងសរសេរសិស្ស (ពេលមិនបង្ហាញចម្លើយ)
+                                  </label>
+                                  <select
+                                    value={q.spaceStyle || 'lines'}
+                                    onChange={(e) =>
+                                      onUpdateQuestion(
+                                        sIdx,
+                                        qIdx,
+                                        'spaceStyle',
+                                        e.target.value as SpaceStyle
+                                      )
+                                    }
+                                    className="w-full min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs focus:border-teal-500 focus:outline-none"
+                                  >
+                                    <option value="lines">បន្ទាត់សរសេរ (Lines)</option>
+                                    <option value="grid">ក្រឡាការ៉េ (Grid)</option>
+                                    <option value="blank">ចន្លោះទទេ (Blank)</option>
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                                    កម្ពស់ប្រអប់សរសេរ (បន្ទាត់)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="2"
+                                    max="16"
+                                    value={q.spaceHeight || 4}
+                                    onChange={(e) =>
+                                      onUpdateQuestion(
+                                        sIdx,
+                                        qIdx,
+                                        'spaceHeight',
+                                        parseInt(e.target.value, 10) || 4
+                                      )
+                                    }
+                                    className="w-full min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs tabular-nums focus:border-teal-500 focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Steps: ធ្វើប្រមាណវិធី + របៀបឆ្លើយ */}
+                            <div className="space-y-2.5">
+                              {steps.map((step, stepIdx) => (
+                                <div
+                                  key={step.id || stepIdx}
+                                  className="bg-white border border-teal-200/80 rounded-xl p-2.5 space-y-2"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-bold text-teal-800">
+                                      ជំហានទី {toKhmerNum(stepIdx + 1)} (ធ្វើប្រមាណវិធី និងរបៀបឆ្លើយ)
+                                    </span>
+                                    {steps.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => removeStep(stepIdx)}
+                                        className="text-[11px] text-rose-500 hover:text-rose-700 px-1.5 py-0.5 rounded hover:bg-rose-50 cursor-pointer"
+                                      >
+                                        លុបជំហាន
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  <div className="space-y-1.5">
+                                    <input
+                                      type="text"
+                                      value={step.statement}
+                                      onChange={(e) =>
+                                        updateStep(stepIdx, 'statement', e.target.value)
+                                      }
+                                      placeholder="របៀបឆ្លើយ៖ ឧ. រកទម្ងន់អង្ករសរុបដែលម៉ាក់បូណាលក់អស់នៅថ្ងៃអាទិត្យ"
+                                      className="w-full min-h-[36px] rounded-lg border border-slate-300 px-2.5 py-1 text-xs focus:border-teal-500 focus:outline-none"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={step.equation}
+                                      onChange={(e) =>
+                                        updateStep(stepIdx, 'equation', e.target.value)
+                                      }
+                                      placeholder="ប្រមាណវិធីដេក៖ ឧ. 25គ.ក + 43គ.ក = 68គ.ក"
+                                      className="w-full min-h-[36px] rounded-lg border border-slate-300 px-2.5 py-1 text-xs focus:border-teal-500 focus:outline-none"
+                                    />
+                                  </div>
+
+                                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1.5">
+                                    <span className="block text-[11px] font-semibold text-slate-600">
+                                      ធ្វើប្រមាណវិធីបញ្ឈរ (ប្រអប់ខាងឆ្វេង)៖
+                                    </span>
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={step.verticalTop || ''}
+                                        onChange={(e) =>
+                                          updateStep(stepIdx, 'verticalTop', e.target.value)
+                                        }
+                                        placeholder="ចំនួនលើ (ឧ. 25)"
+                                        className="min-h-[34px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-center tabular-nums focus:border-teal-500 focus:outline-none"
+                                      />
+                                      <select
+                                        value={step.verticalOp || '+'}
+                                        onChange={(e) =>
+                                          updateStep(
+                                            stepIdx,
+                                            'verticalOp',
+                                            e.target.value as VerticalOperator
+                                          )
+                                        }
+                                        className="min-h-[34px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-center font-bold focus:border-teal-500 focus:outline-none"
+                                        aria-label="សញ្ញាប្រមាណវិធី"
+                                      >
+                                        <option value="+">+ (បូក)</option>
+                                        <option value="-">- (ដក)</option>
+                                        <option value="×">× (គុណ)</option>
+                                        <option value="÷">÷ (ចែក)</option>
+                                        <option value="">គ្មានសញ្ញា</option>
+                                      </select>
+                                      <input
+                                        type="text"
+                                        value={step.verticalBottom || ''}
+                                        onChange={(e) =>
+                                          updateStep(stepIdx, 'verticalBottom', e.target.value)
+                                        }
+                                        placeholder="ចំនួនក្រោម (ឧ. 43)"
+                                        className="min-h-[34px] rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-center tabular-nums focus:border-teal-500 focus:outline-none"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={step.verticalResult || ''}
+                                        onChange={(e) =>
+                                          updateStep(stepIdx, 'verticalResult', e.target.value)
+                                        }
+                                        placeholder="លទ្ធផល (ឧ. 68)"
+                                        className="min-h-[34px] rounded-lg border border-teal-300 bg-teal-50/40 px-2 py-1 text-xs text-center font-semibold tabular-nums focus:border-teal-500 focus:outline-none"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+
+                              <button
+                                type="button"
+                                onClick={addStep}
+                                className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-teal-50 border border-teal-200 text-teal-700 text-[11px] font-semibold cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>បន្ថែមជំហានប្រមាណវិធី</span>
+                              </button>
+                            </div>
+
+                            {/* Final ឆ្លើយថា៖ + Answer Box */}
+                            <div className="bg-white border border-teal-200 rounded-xl p-2.5 space-y-1.5">
+                              <span className="block text-[11px] font-bold text-teal-800">
+                                បន្ទាត់ចុងក្រោយ (ឆ្លើយថា៖ ... [ប្រអប់ចម្លើយ])៖
+                              </span>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <input
+                                  type="text"
+                                  value={q.problemAnswerPrefix || ''}
+                                  onChange={(e) =>
+                                    onUpdateQuestion(
+                                      sIdx,
+                                      qIdx,
+                                      'problemAnswerPrefix',
+                                      e.target.value
+                                    )
+                                  }
+                                  placeholder="ឃ្លាឆ្លើយថា៖ ឧ. ម៉ាក់បូណាលក់អង្ករអស់"
+                                  className="sm:col-span-2 min-h-[36px] rounded-lg border border-slate-300 px-2.5 py-1 text-xs focus:border-teal-500 focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  value={q.problemAnswerValue || ''}
+                                  onChange={(e) =>
+                                    onUpdateQuestion(
+                                      sIdx,
+                                      qIdx,
+                                      'problemAnswerValue',
+                                      e.target.value
+                                    )
+                                  }
+                                  placeholder="ក្នុងប្រអប់៖ ឧ. 68គ.ក"
+                                  className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-50 px-2.5 py-1 text-xs text-center font-bold focus:border-teal-500 focus:outline-none"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })}
@@ -1045,6 +1346,13 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     className="min-h-[38px] text-xs bg-white hover:bg-violet-50 text-violet-700 border border-violet-200 px-3 py-1.5 rounded-xl font-medium transition-colors whitespace-nowrap cursor-pointer"
                   >
                     + សរសេរ/លំហាត់
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAddQuestion(sIdx, 'problem')}
+                    className="min-h-[38px] text-xs bg-white hover:bg-teal-50 text-teal-700 border border-teal-200 px-3 py-1.5 rounded-xl font-medium transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    + ចំណោទ
                   </button>
                 </div>
               </div>
