@@ -9,7 +9,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-20 lg:bottom-4 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 pointer-events-none no-print">
+    <div className="fixed bottom-20 lg:bottom-4 right-4 left-4 sm:left-auto z-[70] flex flex-col gap-2 pointer-events-none no-print">
       {toasts.map((toast) => {
         const bgClass =
           toast.type === 'error'

@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   Code2,
   Crown,
@@ -17,6 +24,7 @@ import {
 } from 'lucide-react';
 import { A4PreviewPanel } from './components/A4PreviewPanel';
 import { AdminPortalModal } from './components/AdminPortalModal';
+import { type AuthErrorState } from './components/AuthErrorBanner';
 import { EditorPanel } from './components/EditorPanel';
 import { ImportModal } from './components/ImportModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -24,6 +32,7 @@ import { PromptModal } from './components/PromptModal';
 import { SavedWorksheetsModal } from './components/SavedWorksheetsModal';
 import { ToastContainer } from './components/ToastContainer';
 import { auth, googleProvider } from './firebase';
+import firebaseConfig from '../firebase-applet-config.json';
 import {
   AdminAccessState,
   fetchMyAdminAccess,
@@ -62,6 +71,69 @@ const EMPTY_ADMIN_ACCESS: AdminAccessState = {
   profile: null,
   request: null,
 };
+
+function isEmbeddedInIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function formatGoogleAuthError(error: unknown): {
+  state: AuthErrorState | null;
+  toastMessage: string;
+  toastType: 'error' | 'info';
+} {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  const hostname =
+    typeof window !== 'undefined' ? window.location.hostname || window.location.origin : '';
+  const isInIframe = typeof window !== 'undefined' ? isEmbeddedInIframe() : false;
+  const consoleUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
+
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return {
+      state: null,
+      toastMessage: 'ការចូលគណនី Google ត្រូវបានបោះបង់។',
+      toastType: 'info',
+    };
+  }
+
+  let message = 'មិនអាចភ្ជាប់គណនី Google បានទេ។ សូមពិនិត្យការតភ្ជាប់អ៊ីនធឺណិត ហើយសាកល្បងម្តងទៀត។';
+
+  if (code === 'auth/unauthorized-domain') {
+    message = `គេហទំព័រ (${hostname}) មិនទាន់ត្រូវបានអនុញ្ញាតក្នុង Firebase Authentication នៅឡើយទេ។`;
+  } else if (
+    code === 'auth/popup-blocked' ||
+    code === 'auth/operation-not-supported-in-this-environment' ||
+    code === 'auth/web-storage-unsupported'
+  ) {
+    message = isInIframe
+      ? 'កម្មវិធីរុករកបានបិទផ្ទាំងចូលគណនី (Popup) នៅក្នុងផ្ទាំង Preview នេះ។ សូមអនុញ្ញាត Popup ឬបើកកម្មវិធីក្នុងផ្ទាំងពេញ។'
+      : 'កម្មវិធីរុករកបានបិទផ្ទាំង Popup។ សូមអនុញ្ញាត Popup ឬចុចប៊ូតុងចូលតាមទំព័រពេញ (Redirect) ខាងក្រោម។';
+  } else if (code === 'auth/network-request-failed') {
+    message = 'ការតភ្ជាប់បណ្តាញមានបញ្ហា ឬកម្មវិធីទប់ស្កាត់ការផ្សាយពាណិជ្ជកម្មកំពុងរារាំង Google Sign-In។';
+  } else if (code === 'auth/user-disabled') {
+    message = 'គណនី Google នេះត្រូវបានបិទដំណើរការ។';
+  }
+
+  return {
+    state: {
+      code,
+      message,
+      hostname,
+      isInIframe,
+      consoleUrl,
+    },
+    toastMessage: code === 'auth/unauthorized-domain'
+      ? `Domain (${hostname}) មិនទាន់បានអនុញ្ញាតក្នុង Firebase Auth ទេ។`
+      : message,
+    toastType: 'error',
+  };
+}
 
 function loadScopedCustomDocTypes(uid?: string | null): string[] {
   try {
@@ -113,6 +185,8 @@ export default function App() {
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<AuthErrorState | null>(null);
   const [adminAccess, setAdminAccess] = useState<AdminAccessState>(EMPTY_ADMIN_ACCESS);
   const [loadingAccess, setLoadingAccess] = useState(false);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
@@ -277,6 +351,9 @@ export default function App() {
         return;
       }
 
+      setAuthError(null);
+      setSigningIn(false);
+
       if (accountChanged) {
         setCloudWorksheets([]);
         setActiveDocId(null);
@@ -290,6 +367,10 @@ export default function App() {
           access = await fetchMyAdminAccess(nextUser);
         } catch {
           access = EMPTY_ADMIN_ACCESS;
+          notify(
+            'មិនអាចផ្ទៀងផ្ទាត់សិទ្ធិ Admin ពី Cloud បានទេ សូមពិនិត្យអ៊ីនធឺណិត ឬចុច «ពិនិត្យស្ថានភាព»។',
+            'error'
+          );
         } finally {
           setLoadingAccess(false);
         }
@@ -405,6 +486,27 @@ export default function App() {
     persistActiveCloudId,
     notify,
   ]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const result = await getRedirectResult(auth);
+        if (active && result?.user) {
+          justSignedInRef.current = true;
+          setAuthError(null);
+        }
+      } catch (err) {
+        if (!active) return;
+        const formatted = formatGoogleAuthError(err);
+        setAuthError(formatted.state);
+        notify(formatted.toastMessage, formatted.toastType);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [notify]);
 
   // Automatic debounced Cloud saving while signed in as an approved Admin
   useEffect(() => {
@@ -775,15 +877,57 @@ export default function App() {
     window.print();
   }, []);
 
-  const handleSignIn = useCallback(async () => {
-    justSignedInRef.current = true;
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch {
-      justSignedInRef.current = false;
-      notify('ការភ្ជាប់គណនី Google មិនបានសម្រេចទេ។', 'error');
-    }
-  }, [notify]);
+  const handleSignIn = useCallback(
+    async (preferRedirect = false) => {
+      if (signingIn) return;
+      const inIframe = isEmbeddedInIframe();
+      setAuthError(null);
+      setSigningIn(true);
+      justSignedInRef.current = true;
+
+      try {
+        if (preferRedirect && !inIframe) {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        }
+        await signInWithPopup(auth, googleProvider);
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code ?? '')
+            : '';
+
+        const canFallbackToRedirect =
+          !inIframe &&
+          (code === 'auth/popup-blocked' ||
+            code === 'auth/operation-not-supported-in-this-environment' ||
+            code === 'auth/web-storage-unsupported' ||
+            code === 'auth/internal-error');
+
+        if (canFallbackToRedirect) {
+          try {
+            notify('កំពុងប្តូរទៅការចូលគណនី Google តាមទំព័រពេញ...', 'info');
+            await signInWithRedirect(auth, googleProvider);
+            return;
+          } catch (redirectErr) {
+            justSignedInRef.current = false;
+            const formatted = formatGoogleAuthError(redirectErr);
+            setAuthError(formatted.state);
+            notify(formatted.toastMessage, formatted.toastType);
+            return;
+          }
+        }
+
+        justSignedInRef.current = false;
+        const formatted = formatGoogleAuthError(err);
+        setAuthError(formatted.state);
+        notify(formatted.toastMessage, formatted.toastType);
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [signingIn, notify]
+  );
 
   const handleSignOut = useCallback(async () => {
     try {
@@ -1325,6 +1469,8 @@ export default function App() {
         open={savedModalOpen}
         user={user}
         authReady={authReady}
+        signingIn={signingIn}
+        authError={authError}
         adminAccess={adminAccess}
         loadingCloud={loadingCloud}
         saving={savingDoc}
@@ -1333,7 +1479,8 @@ export default function App() {
         cloudWorksheets={cloudWorksheets}
         localWorksheets={localWorksheets}
         onClose={() => setSavedModalOpen(false)}
-        onSignIn={() => void handleSignIn()}
+        onSignIn={() => void handleSignIn(false)}
+        onSignInRedirect={() => void handleSignIn(true)}
         onSignOut={() => void handleSignOut()}
         onOpenAdminPortal={() => {
           setSavedModalOpen(false);
@@ -1350,6 +1497,8 @@ export default function App() {
         open={adminModalOpen}
         user={user}
         authReady={authReady}
+        signingIn={signingIn}
+        authError={authError}
         adminAccess={adminAccess}
         loadingAccess={loadingAccess}
         ownCloudCount={cloudWorksheets.length}
@@ -1362,7 +1511,8 @@ export default function App() {
             void refreshPendingCount(true);
           }
         }}
-        onSignIn={() => void handleSignIn()}
+        onSignIn={() => void handleSignIn(false)}
+        onSignInRedirect={() => void handleSignIn(true)}
         onSignOut={() => void handleSignOut()}
         onRefreshAccess={handleRefreshAdminAccess}
         onAccessUpdated={(next) => {

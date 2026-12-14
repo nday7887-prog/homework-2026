@@ -37,11 +37,14 @@ import {
   withdrawAdminRequest,
 } from '../services/adminService';
 import { toKhmerNum } from '../types/worksheet';
+import { AuthErrorBanner, type AuthErrorState } from './AuthErrorBanner';
 
 interface AdminPortalModalProps {
   open: boolean;
   user: User | null;
   authReady: boolean;
+  signingIn?: boolean;
+  authError?: AuthErrorState | null;
   adminAccess: AdminAccessState;
   loadingAccess: boolean;
   ownCloudCount: number;
@@ -50,6 +53,7 @@ interface AdminPortalModalProps {
   defaultTeacherName?: string;
   onClose: () => void;
   onSignIn: () => void;
+  onSignInRedirect?: () => void;
   onSignOut: () => void;
   onRefreshAccess: () => Promise<void>;
   onAccessUpdated: (next: AdminAccessState) => void;
@@ -101,6 +105,8 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   open,
   user,
   authReady,
+  signingIn = false,
+  authError = null,
   adminAccess,
   loadingAccess,
   ownCloudCount,
@@ -109,6 +115,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   defaultTeacherName,
   onClose,
   onSignIn,
+  onSignInRedirect,
   onSignOut,
   onRefreshAccess,
   onAccessUpdated,
@@ -375,17 +382,17 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
 
         {/* Super Admin Tab Switcher */}
         {user && adminAccess.isSuperAdmin && (
-          <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 flex items-center gap-2 shrink-0">
+          <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 flex items-center gap-2 overflow-x-auto shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('approvals')}
-              className={`min-h-[44px] px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeTab === 'approvals'
                   ? 'border-indigo-600 text-indigo-700'
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              <Users className="w-4 h-4" />
+              <Users className="w-4 h-4 shrink-0" />
               <span>អនុម័តសំណើ Admin</span>
               {pendingCount > 0 && (
                 <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums">
@@ -396,13 +403,13 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('account')}
-              className={`min-h-[44px] px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] px-3 py-2 text-xs sm:text-sm font-semibold border-b-2 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeTab === 'account'
                   ? 'border-indigo-600 text-indigo-700'
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
-              <Crown className="w-4 h-4 text-amber-500" />
+              <Crown className="w-4 h-4 text-amber-500 shrink-0" />
               <span>គណនី និងទិន្នន័យរបស់ខ្ញុំ</span>
             </button>
           </div>
@@ -417,7 +424,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
             </div>
           ) : !user ? (
             /* Signed-Out State */
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 sm:p-6 text-center space-y-4">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-6 text-center space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center mx-auto">
                 <Lock className="w-6 h-6" />
               </div>
@@ -432,23 +439,33 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
               </div>
               <button
                 type="button"
+                disabled={signingIn}
                 onClick={onSignIn}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs cursor-pointer"
+                className="min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white shadow-xs cursor-pointer"
               >
-                <LogIn className="w-4 h-4" />
-                <span>ចូលគណនី Google</span>
+                {signingIn ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <LogIn className="w-4 h-4" />
+                )}
+                <span>{signingIn ? 'កំពុងភ្ជាប់គណនី Google...' : 'ចូលគណនី Google'}</span>
               </button>
+              <AuthErrorBanner
+                error={authError}
+                signingIn={signingIn}
+                onRetryRedirect={onSignInRedirect}
+              />
             </div>
           ) : activeTab === 'approvals' && adminAccess.isSuperAdmin ? (
             /* SUPER ADMIN APPROVAL MANAGEMENT VIEW */
             <div className="space-y-4">
               {/* Top Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="grid grid-cols-2 sm:flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
                   <button
                     type="button"
                     onClick={() => setDirectoryView('requests')}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
                       directoryView === 'requests'
                         ? 'bg-white text-indigo-700 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -464,7 +481,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setDirectoryView('admins')}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center whitespace-nowrap ${
                       directoryView === 'admins'
                         ? 'bg-white text-indigo-700 shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
@@ -478,7 +495,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                   type="button"
                   disabled={loadingDirectory}
                   onClick={() => void loadDirectory()}
-                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingDirectory ? 'animate-spin' : ''}`} />
                   <span>ធ្វើបច្ចុប្បន្នភាព</span>
@@ -671,29 +688,29 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                     return (
                       <div
                         key={adm.uid}
-                        className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-wrap items-center justify-between gap-3"
+                        className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-sm text-slate-900">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-sm text-slate-900 break-words">
                               {adm.displayName}
                             </span>
                             {isSelfSuper ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                <Crown className="w-3.5 h-3.5" /> Super Admin
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+                                <Crown className="w-3.5 h-3.5 shrink-0" /> Super Admin
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-                                <UserCheck className="w-3.5 h-3.5" /> Admin
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
+                                <UserCheck className="w-3.5 h-3.5 shrink-0" /> Admin
                               </span>
                             )}
                             {adm.status === 'active' ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                <CheckCircle2 className="w-3.5 h-3.5" /> សកម្ម
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> សកម្ម
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
-                                <ShieldOff className="w-3.5 h-3.5" /> បានផ្អាក
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
+                                <ShieldOff className="w-3.5 h-3.5 shrink-0" /> បានផ្អាក
                               </span>
                             )}
                           </div>
@@ -711,13 +728,13 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                         </div>
 
                         {!isSelfSuper && (
-                          <div className="shrink-0">
+                          <div className="pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 shrink-0">
                             {adm.status === 'active' ? (
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleToggleAdminStatus(adm, 'revoked')}
-                                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold cursor-pointer"
+                                className="min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
                               >
                                 {isBusy ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -731,7 +748,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleToggleAdminStatus(adm, 'active')}
-                                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                                className="min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                               >
                                 {isBusy ? (
                                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -753,7 +770,7 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
             /* MY ACCOUNT / REQUEST VIEW */
             <div className="space-y-4">
               {/* Signed-In User Card */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   {user.photoURL ? (
                     <img
@@ -766,29 +783,29 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                       {(user.displayName || user.email || 'U').slice(0, 1).toUpperCase()}
                     </div>
                   )}
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="text-sm font-bold text-slate-900 truncate">
                       {user.displayName || user.email}
                     </div>
                     <div className="text-xs text-slate-500 truncate">{user.email}</div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto pt-2.5 sm:pt-0 border-t sm:border-t-0 border-slate-200/80 shrink-0">
                   <button
                     type="button"
                     onClick={() => void onRefreshAccess()}
-                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-200 border border-slate-200 bg-white cursor-pointer"
+                    className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-200 border border-slate-200 bg-white cursor-pointer whitespace-nowrap"
                     title="ពិនិត្យស្ថានភាពឡើងវិញ"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                     <span>ពិនិត្យស្ថានភាព</span>
                   </button>
                   <button
                     type="button"
                     onClick={onSignOut}
-                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 bg-white cursor-pointer"
+                    className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 bg-white cursor-pointer whitespace-nowrap"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
+                    <LogOut className="w-3.5 h-3.5 shrink-0" />
                     <span>ចាកចេញ</span>
                   </button>
                 </div>
