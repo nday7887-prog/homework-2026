@@ -1159,7 +1159,7 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
             )}
           </div>
 
-          {/* Live A4 Placement Preview Strip (showing teacher name 1/3 below signature) */}
+          {/* Live A4 Placement Preview Strip (showing teacher name 1/3 below and shifted 1/3 right of signature) */}
           {previewThumb && (() => {
             const clampedH = Math.round(Math.max(36, Math.min(120, signatureHeight)));
             const gapPx = Math.round(clampedH / 3);
@@ -1167,26 +1167,43 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
                 <div className="text-[11px] font-semibold text-slate-600">
                   ទម្រង់បង្ហាញលើក្រដាស A4
-                  {teacherName ? ' (ឈ្មោះនៅខាងក្រោមហត្ថលេខា ១/៣)' : ''}៖
+                  {teacherName ? ' (ឈ្មោះនៅខាងក្រោម និងខិតស្តាំ ១/៣)' : ''}៖
                 </div>
-                <div className="bg-white border border-slate-200 rounded-lg px-4 py-1.5 flex flex-col items-center justify-end min-w-[140px]">
-                  <img
-                    src={previewThumb}
-                    alt="ទម្រង់ហត្ថលេខាលើ A4"
-                    style={{
-                      height: `${clampedH}px`,
-                      maxWidth: `${Math.round(clampedH * 2.8)}px`,
-                    }}
-                    className="object-contain"
-                  />
-                  {teacherName && (
-                    <div
-                      style={{ marginTop: `${gapPx}px` }}
-                      className="text-xs font-bold text-slate-900 px-1.5"
-                    >
-                      {teacherName}
+                <div className="bg-white border border-slate-200 rounded-lg px-8 py-2 flex flex-col items-center justify-end min-w-[200px]">
+                  <div className="inline-flex flex-col items-center">
+                    <div className="relative inline-block">
+                      <img
+                        src={previewThumb}
+                        alt="ទម្រង់ហត្ថលេខាលើ A4"
+                        style={{
+                          height: `${clampedH}px`,
+                          maxWidth: `${Math.round(clampedH * 2.8)}px`,
+                        }}
+                        className="block object-contain"
+                      />
+                      {teacherName && (
+                        <div
+                          style={{
+                            top: `calc(100% + ${gapPx}px)`,
+                            left: '83.333%',
+                            transform: 'translateX(-50%)',
+                          }}
+                          className="absolute text-xs font-bold text-slate-900 whitespace-nowrap px-1"
+                        >
+                          {teacherName}
+                        </div>
+                      )}
                     </div>
-                  )}
+                    {teacherName && (
+                      <div
+                        aria-hidden="true"
+                        style={{ marginTop: `${gapPx}px` }}
+                        className="text-xs font-bold whitespace-nowrap px-1 invisible select-none pointer-events-none"
+                      >
+                        {teacherName}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             );

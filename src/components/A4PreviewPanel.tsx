@@ -17,6 +17,7 @@ import {
   calculateTotalScore,
   formatKhmerSolarDate,
   getTodayIsoDate,
+  stripQuestionLevelPrefix,
   toKhmerNum,
 } from '../types/worksheet';
 import { MathText } from '../utils/mathText';
@@ -265,7 +266,9 @@ export const A4PreviewPanel: React.FC<A4PreviewPanelProps> = ({
                     />
                   )}
                   <div className="space-y-0.5">
-                    <div className="font-bold text-[13px]">ក្រសួងអប់រំ យុវជន និងកីឡា</div>
+                    {m.showMinistryHeader !== false && (
+                      <div className="font-bold text-[13px]">ក្រសួងអប់រំ យុវជន និងកីឡា</div>
+                    )}
                     {m.schoolName && (
                       <div className="font-bold text-[13px]">{m.schoolName}</div>
                     )}
@@ -305,7 +308,7 @@ export const A4PreviewPanel: React.FC<A4PreviewPanelProps> = ({
               {m.title && (
                 <div className="text-center my-2.5">
                   <h2 className="font-bold text-[15px] underline decoration-slate-400 underline-offset-4">
-                    {m.title}
+                    <MathText text={m.title} />
                   </h2>
                 </div>
               )}
@@ -313,7 +316,7 @@ export const A4PreviewPanel: React.FC<A4PreviewPanelProps> = ({
               {/* Instructions */}
               {m.instructions && (
                 <div className="text-xs italic text-slate-700 mb-3 bg-slate-50 px-3 py-2 rounded border border-slate-200">
-                  <strong>សេចក្តីណែនាំ៖</strong> {m.instructions}
+                  <strong>សេចក្តីណែនាំ៖</strong> <MathText text={m.instructions} />
                 </div>
               )}
 
@@ -322,20 +325,23 @@ export const A4PreviewPanel: React.FC<A4PreviewPanelProps> = ({
                 <div key={sec.id} className="mb-4">
                   <div className="font-bold text-[14px] text-slate-900 mb-2 flex items-baseline gap-1.5">
                     <span>{KHMER_ROMAN[sIdx] || sIdx + 1}.</span>
-                    <span>{sec.title}</span>
+                    <span>
+                      <MathText text={sec.title} />
+                    </span>
                   </div>
 
                   <div className="space-y-3 pl-2">
                     {sec.questions.map((q, qIdx) => {
                       const lines = q.spaceHeight || 4;
                       const heightPx = lines * 28;
+                      const cleanPrompt = stripQuestionLevelPrefix(q.prompt || '');
 
                       return (
                         <div key={q.id} className="avoid-break">
                           <div className="flex items-start justify-between gap-2">
                             <div className="font-medium text-slate-900">
                               <span className="font-bold">{toKhmerNum(qIdx + 1)}.</span>{' '}
-                              <MathText text={q.prompt} multiline />{' '}
+                              <MathText text={cleanPrompt} multiline />{' '}
                               {q.points ? (
                                 <span className="text-xs font-normal text-slate-600 tabular-nums">
                                   ({toKhmerNum(q.points)} ពិន្ទុ)
@@ -685,35 +691,71 @@ export const A4PreviewPanel: React.FC<A4PreviewPanelProps> = ({
                     <div className="text-slate-600 pb-1">
                       {m.footerWish ?? 'ជូនពរសិស្សានុសិស្សទទួលបានជោគជ័យក្នុងការសិក្សា!'}
                     </div>
-                    <div className="text-center shrink-0 min-w-[210px]">
+                    <div className="text-center shrink-0 min-w-[220px] pr-3">
                       <div className="text-slate-700">{formattedFooterDate}</div>
                       <div className="mt-1 font-semibold text-slate-900">
                         ហត្ថលេខាគ្រូបង្រៀន
                       </div>
                       <div className="mt-1 inline-flex flex-col items-center justify-end min-w-[160px]">
                         {m.teacherSignature ? (
-                          <img
-                            src={m.teacherSignature}
-                            alt={m.teacherName || 'ហត្ថលេខាគ្រូបង្រៀន'}
-                            style={{
-                              height: `${sigHeight}px`,
-                              maxWidth: `${Math.round(sigHeight * 2.8)}px`,
-                            }}
-                            className="object-contain"
-                          />
+                          <div className="inline-flex flex-col items-center">
+                            <div className="relative inline-block">
+                              <img
+                                src={m.teacherSignature}
+                                alt={m.teacherName || 'ហត្ថលេខាគ្រូបង្រៀន'}
+                                style={{
+                                  height: `${sigHeight}px`,
+                                  maxWidth: `${Math.round(sigHeight * 2.8)}px`,
+                                }}
+                                className="block object-contain"
+                              />
+                              {m.teacherName && (
+                                <div
+                                  style={{
+                                    top: `calc(100% + ${sigGap}px)`,
+                                    left: '83.333%',
+                                    transform: 'translateX(-50%)',
+                                  }}
+                                  className="absolute font-bold text-slate-900 leading-tight whitespace-nowrap px-1"
+                                >
+                                  {m.teacherName}
+                                </div>
+                              )}
+                            </div>
+                            {m.teacherName && (
+                              <div
+                                aria-hidden="true"
+                                style={{ marginTop: `${sigGap}px` }}
+                                className="font-bold leading-tight whitespace-nowrap px-1 invisible select-none pointer-events-none"
+                              >
+                                {m.teacherName}
+                              </div>
+                            )}
+                          </div>
                         ) : (
-                          <div className="h-11" />
-                        )}
-                        {m.teacherName && (
-                          <div
-                            style={
-                              m.teacherSignature
-                                ? { marginTop: `${sigGap}px` }
-                                : undefined
-                            }
-                            className="font-bold text-slate-900 leading-tight px-2 mt-0.5"
-                          >
-                            {m.teacherName}
+                          <div className="inline-flex flex-col items-center">
+                            <div className="relative w-[150px] h-11">
+                              {m.teacherName && (
+                                <div
+                                  style={{
+                                    top: 'calc(100% + 2px)',
+                                    left: '83.333%',
+                                    transform: 'translateX(-50%)',
+                                  }}
+                                  className="absolute font-bold text-slate-900 leading-tight whitespace-nowrap px-1"
+                                >
+                                  {m.teacherName}
+                                </div>
+                              )}
+                            </div>
+                            {m.teacherName && (
+                              <div
+                                aria-hidden="true"
+                                className="font-bold leading-tight whitespace-nowrap px-1 mt-0.5 invisible select-none pointer-events-none"
+                              >
+                                {m.teacherName}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>

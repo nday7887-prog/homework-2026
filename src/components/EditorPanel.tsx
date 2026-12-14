@@ -14,6 +14,7 @@ import {
   Plus,
   RotateCcw,
   Scale,
+  SearchCheck,
   Settings2,
   Trash2,
   X,
@@ -71,19 +72,11 @@ interface EditorPanelProps {
   onEqualizePoints: () => void;
   onResetToSample: () => void;
   onClearAll: () => void;
+  onOpenDuplicateFinder: () => void;
+  duplicateIssueCount?: number;
+  highlightedQuestionId?: string | null;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
-
-const QUESTION_TYPE_META: Record<
-  QuestionType,
-  { label: string; textClass: string }
-> = {
-  mcq: { label: 'ពហុជ្រើសរើស', textClass: 'text-indigo-700' },
-  tf: { label: 'ត្រូវ / ខុស', textClass: 'text-emerald-700' },
-  blank: { label: 'បំពេញចន្លោះ', textClass: 'text-amber-700' },
-  essay: { label: 'សរសេរ / លំហាត់', textClass: 'text-violet-700' },
-  problem: { label: 'ចំណោទ (ដោះស្រាយ)', textClass: 'text-teal-700' },
-};
 
 const IMAGE_SIZE_PRESETS = [
   { label: 'តូច 35%', value: 35 },
@@ -206,6 +199,9 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
   onEqualizePoints,
   onResetToSample,
   onClearAll,
+  onOpenDuplicateFinder,
+  duplicateIssueCount = 0,
+  highlightedQuestionId = null,
   onNotify,
 }) => {
   const [metaCollapsed, setMetaCollapsed] = useState(false);
@@ -322,7 +318,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1 shrink-0 flex-wrap">
           {totalQuestions > 0 && (
             <button
               type="button"
@@ -332,6 +328,24 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
             >
               <Scale className="w-3.5 h-3.5" />
               <span>ចែកស្មើគ្នា (១០)</span>
+            </button>
+          )}
+          {totalQuestions > 0 && (
+            <button
+              type="button"
+              onClick={onOpenDuplicateFinder}
+              className={`min-h-[36px] text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                duplicateIssueCount > 0
+                  ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 font-semibold'
+                  : 'text-slate-600 hover:text-indigo-700 hover:bg-indigo-50'
+              }`}
+              title="រកសំណួរស្ទួន និងជម្រើសចម្លើយដូចគ្នា"
+            >
+              <SearchCheck className="w-3.5 h-3.5" />
+              <span>
+                រកសំណួរស្ទួន
+                {duplicateIssueCount > 0 ? ` (${toKhmerNum(duplicateIssueCount)})` : ''}
+              </span>
             </button>
           )}
           <button
@@ -620,6 +634,15 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 <label className="inline-flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer min-h-[36px]">
                   <input
                     type="checkbox"
+                    checked={m.showMinistryHeader !== false}
+                    onChange={(e) => onUpdateMeta('showMinistryHeader', e.target.checked)}
+                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>បង្ហាញ «ក្រសួងអប់រំ យុវជន និងកីឡា»</span>
+                </label>
+                <label className="inline-flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer min-h-[36px]">
+                  <input
+                    type="checkbox"
                     checked={m.showStudentBox !== false}
                     onChange={(e) => onUpdateMeta('showStudentBox', e.target.checked)}
                     className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
@@ -687,22 +710,21 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
               {/* Questions inside Section */}
               <div className="p-3 sm:p-4 space-y-3 bg-slate-50/40">
                 {sec.questions.map((q, qIdx) => {
-                  const typeMeta = QUESTION_TYPE_META[q.type] || QUESTION_TYPE_META.essay;
-
                   return (
                     <div
                       key={q.id}
-                      className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs space-y-2.5"
+                      id={`editor-q-${q.id}`}
+                      className={`bg-white border rounded-xl p-3.5 shadow-2xs space-y-2.5 transition-shadow ${
+                        highlightedQuestionId === q.id
+                          ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+                          : 'border-slate-200'
+                      }`}
                     >
                       {/* Question Header */}
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2 text-xs">
                           <span className="font-bold text-slate-800">
                             សំណួរទី {toKhmerNum(qIdx + 1)}
-                          </span>
-                          <span aria-hidden="true" className="text-slate-300">·</span>
-                          <span className={`font-semibold ${typeMeta.textClass}`}>
-                            {typeMeta.label}
                           </span>
                         </div>
 
@@ -1648,26 +1670,43 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => openSignatureEditor('edit')}
-                        className="w-full flex flex-col items-center justify-center p-3 rounded-xl border border-slate-200 hover:border-indigo-300 bg-slate-50/70 hover:bg-indigo-50/30 transition-colors cursor-pointer group"
+                        className="w-full flex flex-col items-center justify-center p-3 pr-6 rounded-xl border border-slate-200 hover:border-indigo-300 bg-slate-50/70 hover:bg-indigo-50/30 transition-colors cursor-pointer group"
                         title="ចុចដើម្បីកែសម្រួលហត្ថលេខា"
                       >
-                        <img
-                          src={m.teacherSignature}
-                          alt="ហត្ថលេខាគ្រូបង្រៀន"
-                          style={{
-                            height: `${sigHeight}px`,
-                            maxWidth: `${Math.round(sigHeight * 2.8)}px`,
-                          }}
-                          className="object-contain"
-                        />
-                        {m.teacherName && (
-                          <div
-                            style={{ marginTop: `${sigGap}px` }}
-                            className="text-xs font-bold text-slate-900 px-2"
-                          >
-                            {m.teacherName}
+                        <div className="inline-flex flex-col items-center">
+                          <div className="relative inline-block">
+                            <img
+                              src={m.teacherSignature}
+                              alt="ហត្ថលេខាគ្រូបង្រៀន"
+                              style={{
+                                height: `${sigHeight}px`,
+                                maxWidth: `${Math.round(sigHeight * 2.8)}px`,
+                              }}
+                              className="block object-contain"
+                            />
+                            {m.teacherName && (
+                              <div
+                                style={{
+                                  top: `calc(100% + ${sigGap}px)`,
+                                  left: '83.333%',
+                                  transform: 'translateX(-50%)',
+                                }}
+                                className="absolute text-xs font-bold text-slate-900 whitespace-nowrap px-1"
+                              >
+                                {m.teacherName}
+                              </div>
+                            )}
                           </div>
-                        )}
+                          {m.teacherName && (
+                            <div
+                              aria-hidden="true"
+                              style={{ marginTop: `${sigGap}px` }}
+                              className="text-xs font-bold whitespace-nowrap px-1 invisible select-none pointer-events-none"
+                            >
+                              {m.teacherName}
+                            </div>
+                          )}
+                        </div>
                       </button>
 
                       {/* Signature Display Size on A4 */}

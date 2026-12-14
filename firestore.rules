@@ -141,6 +141,7 @@ service cloud.firestore {
           'title',
           'instructions',
           'showNationalHeader',
+          'showMinistryHeader',
           'showStudentBox',
           'showFooter',
           'dateMode',
@@ -162,6 +163,7 @@ service cloud.firestore {
         && m.title is string && m.title.size() <= 300
         && m.instructions is string && m.instructions.size() <= 2000
         && m.showNationalHeader is bool
+        && (!('showMinistryHeader' in m) || m.showMinistryHeader is bool)
         && m.showStudentBox is bool
         && (!('showFooter' in m) || m.showFooter is bool)
         && (!('dateMode' in m) || (m.dateMode is string && m.dateMode.size() <= 10 && m.dateMode in ['auto', 'custom']))

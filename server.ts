@@ -22,6 +22,7 @@ interface GenerateWorksheetBody {
   topic?: string;
   difficulty?: string;
   counts?: string;
+  customPrompt?: string;
   referenceMode?: 'exact' | 'similar';
   referenceFile?: ReferenceFilePayload | null;
 }
@@ -54,6 +55,7 @@ async function startServer() {
         topic = '',
         difficulty = 'មធ្យម',
         counts = 'ពហុជ្រើសរើស ៤សំណួរ, ត្រូវ/ខុស ៣សំណួរ, បំពេញចន្លោះ ៣សំណួរ, លំហាត់ដោះស្រាយ ២សំណួរ',
+        customPrompt = '',
         referenceMode = 'similar',
         referenceFile = null,
       } = (req.body || {}) as GenerateWorksheetBody;
@@ -90,7 +92,16 @@ async function startServer() {
         }
       }
 
-      const promptText = `សូមដើរតួជាគ្រូបង្រៀនជំនាញនៅប្រទេសកម្ពុជា ហើយបង្កើត "${docType}" ជាភាសាខ្មែរសម្រាប់មុខវិជ្ជា "${subject}"។
+      const trimmedCustomPrompt = typeof customPrompt === 'string' ? customPrompt.trim().slice(0, 20000) : '';
+
+      const promptText = trimmedCustomPrompt
+        ? `${trimmedCustomPrompt}${referenceInstruction ? `\n${referenceInstruction}` : ''}
+
+សេចក្តីបញ្ជាក់បន្ថែមសម្រាប់ប្រព័ន្ធ៖
+- សូមអនុវត្តតាមការណែនាំក្នុង Prompt ខាងលើឱ្យបានពេញលេញ។
+- ហាមដាក់ស្លាកកម្រិតលំបាក (ដូចជា [ងាយស្រួល], (កម្រិតមធ្យម), កម្រិត៖ ...) នៅមុខសំណួរ ឬលំហាត់ឡើយ។
+- ឆ្លើយតបជា JSON តាម responseSchema ដែលបានកំណត់ប៉ុណ្ណោះ (ពិន្ទុសរុបនៃសំណួរទាំងអស់ = 10 និងសរសេររូបមន្តគណិតវិទ្យាក្នុងសញ្ញា $...$)។`
+        : `សូមដើរតួជាគ្រូបង្រៀនជំនាញនៅប្រទេសកម្ពុជា ហើយបង្កើត "${docType}" ជាភាសាខ្មែរសម្រាប់មុខវិជ្ជា "${subject}"។
 ${topic ? `ប្រធានបទ៖ "${topic}"។` : ''}
 កម្រិតលំបាក៖ ${difficulty}។
 ${referenceMode === 'exact' && referenceFile ? 'ចំនួន និងប្រភេទសំណួរ៖ យកតាមរូបភាព ឬឯកសារគំរូជាចម្បង។' : `ចំនួនសំណួរដែលត្រូវបង្កើត៖ ${counts}។`}
@@ -98,8 +109,9 @@ ${referenceInstruction}
 
 លក្ខខណ្ឌតម្រូវ៖
 1. ពិន្ទុសរុបនៃសំណួរទាំងអស់បូកបញ្ចូលគ្នាត្រូវតែស្មើនឹង ១០ ពិន្ទុ (total = 10)។
-2. រូបមន្តគណិតវិទ្យា ឬរូបមន្តវិទ្យាសាស្ត្រ ត្រូវសរសេរជា LaTeX ក្នុងសញ្ញា $...$ ឧទាហរណ៍ $x^2 - 4x + 3 = 0$។
-3. ប្រភេទសំណួរដែលអាចប្រើបាន៖
+2. ហាមដាក់ស្លាកកម្រិតលំបាក (ដូចជា [ងាយស្រួល], (កម្រិតមធ្យម), កម្រិត៖ លំបាក) នៅមុខសំណួរ ឬលំហាត់ឡើយ។
+3. រូបមន្តគណិតវិទ្យា ឬរូបមន្តវិទ្យាសាស្ត្រ ត្រូវសរសេរជា LaTeX ក្នុងសញ្ញា $...$ ឧទាហរណ៍ $x^2 - 4x + 3 = 0$។
+4. ប្រភេទសំណួរដែលអាចប្រើបាន៖
    - "mcq": សំណួរពហុជ្រើសរើស (ត្រូវមាន options ៤ ជម្រើស និង correctIndex ពី 0-3 និង answerExplanation)
    - "tf": សំណួរត្រូវ ឬ ខុស (ត្រូវមាន correctBool: true/false និង answerExplanation)
    - "blank": សំណួរបំពេញចន្លោះ (ប្រើចំណុច ......... ក្នុង prompt និងដាក់ចម្លើយក្នុង answerText)
@@ -110,7 +122,7 @@ ${referenceInstruction}
      * problemSteps: បញ្ជីជំហានដោះស្រាយ [{ id, statement: "ឃ្លារក...", equation: "សមីការជួរដេក...", verticalTop: "លេខលើ", verticalOp: "+"|"-"|"×"|"÷"|"", verticalBottom: "លេខក្រោម", verticalResult: "លទ្ធផល" }]
      * problemAnswerPrefix: "ឃ្លាមុនប្រអប់ចម្លើយ..." (ឧ. "ម៉ាក់បូណាលក់អង្ករអស់")
      * problemAnswerValue: "ចម្លើយក្នុងប្រអប់..." (ឧ. "68គ.ក")
-4. ឆ្លើយតបជា JSON តាម schema ដែលបានកំណត់ប៉ុណ្ណោះ។`;
+5. ឆ្លើយតបជា JSON តាម schema ដែលបានកំណត់ប៉ុណ្ណោះ។`;
 
       parts.push({ text: promptText });
 
@@ -136,6 +148,7 @@ ${referenceInstruction}
                   title: { type: Type.STRING },
                   instructions: { type: Type.STRING },
                   showNationalHeader: { type: Type.BOOLEAN },
+                  showMinistryHeader: { type: Type.BOOLEAN },
                   showStudentBox: { type: Type.BOOLEAN },
                 },
                 required: ['docType', 'subject', 'title'],

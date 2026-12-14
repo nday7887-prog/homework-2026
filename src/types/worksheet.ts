@@ -25,6 +25,7 @@ export interface WorksheetMeta {
   title: string;
   instructions: string;
   showNationalHeader: boolean;
+  showMinistryHeader?: boolean;
   showStudentBox: boolean;
   showFooter?: boolean;
   dateMode?: 'auto' | 'custom';
@@ -35,6 +36,13 @@ export interface WorksheetMeta {
   teacherName?: string;
   teacherSignature?: string;
   signatureHeight?: number;
+}
+
+export interface SavedCustomPrompt {
+  id: string;
+  name: string;
+  content: string;
+  updatedAtMs: number;
 }
 
 export interface Question {
@@ -104,6 +112,7 @@ export const DEFAULT_QUESTION_COUNT_PRESETS: string[] = [
 ];
 
 export const CUSTOM_QUESTION_COUNTS_KEY = 'khmer_worksheet_custom_question_counts';
+export const CUSTOM_AI_PROMPTS_KEY = 'khmer_worksheet_custom_ai_prompts_v1';
 
 export const KHMER_DIGITS = ['០', '១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩'];
 export const KHMER_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
@@ -235,6 +244,20 @@ function distributeTotalByWeights(weights: number[], targetTotal: number): numbe
   return flooredUnits.map((u) => round2(u * step));
 }
 
+export function stripQuestionLevelPrefix(text: string): string {
+  if (!text) return '';
+  let cleaned = text.trimStart();
+  const levelPattern =
+    /^(?:\[\s*(?:កម្រិត[^\]]*|ងាយស្រួល|មធ្យម|លំបាក|Easy|Medium|Hard)\s*\]|\(\s*(?:កម្រិត[^)]*|ងាយស្រួល|មធ្យម|លំបាក|Easy|Medium|Hard)\s*\)|(?:កម្រិត\s*[:៖]?\s*(?:ងាយស្រួល|មធ្យម|លំបាក|មូលដ្ឋាន|ស្តង់ដារ|សិស្សពូកែ)?|កម្រិត(?:ងាយស្រួល|ងាយ|មធ្យម|លំបាក))\s*[:៖\-–·]\s*)/i;
+
+  for (let i = 0; i < 3; i++) {
+    const next = cleaned.replace(levelPattern, '').trimStart();
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+  return cleaned;
+}
+
 /**
  * Normalizes all question scores in `sections` so that the total score equals MAX_TOTAL_SCORE (10).
  */
@@ -255,8 +278,12 @@ export function normalizeSectionsToTen(
       ...sec,
       questions: sec.questions.map((q, qIdx) =>
         sIdx === flat[0].sIdx && qIdx === flat[0].qIdx
-          ? { ...q, points: MAX_TOTAL_SCORE }
-          : q
+          ? {
+              ...q,
+              prompt: stripQuestionLevelPrefix(q.prompt || ''),
+              points: MAX_TOTAL_SCORE,
+            }
+          : { ...q, prompt: stripQuestionLevelPrefix(q.prompt || '') }
       ),
     }));
   }
@@ -271,7 +298,11 @@ export function normalizeSectionsToTen(
     ...sec,
     questions: sec.questions.map((q) => {
       const pts = allocated[cursor++];
-      return { ...q, points: pts };
+      return {
+        ...q,
+        prompt: stripQuestionLevelPrefix(q.prompt || ''),
+        points: pts,
+      };
     }),
   }));
 }
@@ -339,6 +370,7 @@ export function getSampleData(): WorksheetData {
       instructions:
         'ចូរសិស្សានុសិស្សធ្វើលំហាត់ខាងក្រោមឱ្យបានត្រឹមត្រូវ និងបង្ហាញរបៀបដោះស្រាយឱ្យបានច្បាស់លាស់។',
       showNationalHeader: true,
+      showMinistryHeader: true,
       showStudentBox: true,
       showFooter: true,
       dateMode: 'auto',

@@ -38,6 +38,10 @@ export function getScopedCustomDocTypesKey(uid?: string | null): string {
   return uid ? `khmer_worksheet_custom_doctypes_v1_${uid}` : 'khmer_worksheet_custom_doctypes_v1';
 }
 
+export function getScopedCustomPromptsKey(uid?: string | null): string {
+  return uid ? `khmer_worksheet_custom_prompts_v1_${uid}` : 'khmer_worksheet_custom_prompts_v1';
+}
+
 export interface SavedWorksheetRecord {
   id: string;
   source: 'cloud' | 'local';
@@ -54,6 +58,14 @@ function cleanString(value: unknown, maxLen: number): string {
   return String(value ?? '').slice(0, maxLen);
 }
 
+function cleanId(value: unknown, fallback: string): string {
+  const normalized = String(value ?? '')
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, 128);
+  return normalized || fallback;
+}
+
 function sanitizeMeta(meta: WorksheetMeta): WorksheetMeta {
   const sanitized: WorksheetMeta = {
     docType: cleanString(meta.docType || 'កិច្ចការផ្ទះ', 120) || 'កិច្ចការផ្ទះ',
@@ -65,6 +77,7 @@ function sanitizeMeta(meta: WorksheetMeta): WorksheetMeta {
     title: cleanString(meta.title, 300),
     instructions: cleanString(meta.instructions, 2000),
     showNationalHeader: meta.showNationalHeader !== false,
+    showMinistryHeader: meta.showMinistryHeader !== false,
     showStudentBox: meta.showStudentBox !== false,
     showFooter: meta.showFooter !== false,
     dateMode: meta.dateMode === 'custom' ? 'custom' : 'auto',
@@ -125,7 +138,7 @@ function sanitizeProblemSteps(steps: unknown): ProblemStep[] {
 
 function sanitizeQuestion(q: Question, idx: number): Question {
   const clean: Question = {
-    id: cleanString(q.id || `q-${Date.now()}-${idx}`, 128) || `q-${idx}`,
+    id: cleanId(q.id, `q-${Date.now()}-${idx}`),
     type: q.type,
     points: Number(q.points) || 0,
     prompt: String(q.prompt ?? ''),
@@ -161,13 +174,18 @@ function sanitizeQuestion(q: Question, idx: number): Question {
 }
 
 function sanitizeSections(sections: WorksheetSection[]): WorksheetSection[] {
-  return sections.slice(0, 30).map((sec, sIdx) => ({
-    id: cleanString(sec.id || `sec-${Date.now()}-${sIdx}`, 128) || `sec-${sIdx}`,
-    title: cleanString(sec.title || `ផ្នែកទី ${sIdx + 1}`, 300),
-    questions: (Array.isArray(sec.questions) ? sec.questions : [])
-      .slice(0, 100)
-      .map((q, qIdx) => sanitizeQuestion(q, qIdx)),
-  }));
+  let remainingQuestions = 200;
+  return sections.slice(0, 30).map((sec, sIdx) => {
+    const rawQuestions = Array.isArray(sec.questions) ? sec.questions : [];
+    const allowedCount = Math.min(100, Math.max(0, remainingQuestions));
+    const sliced = rawQuestions.slice(0, allowedCount);
+    remainingQuestions -= sliced.length;
+    return {
+      id: cleanId(sec.id, `sec-${Date.now()}-${sIdx}`),
+      title: cleanString(sec.title || `ផ្នែកទី ${sIdx + 1}`, 300),
+      questions: sliced.map((q, qIdx) => sanitizeQuestion(q, qIdx)),
+    };
+  });
 }
 
 function computeDisplayTitle(meta: WorksheetMeta): string {
@@ -194,6 +212,7 @@ export function createBlankWorksheet(schoolName?: string, teacherName?: string):
       title: '',
       instructions: 'ចូរសិស្សានុសិស្សអានសំណួរឱ្យបានច្បាស់លាស់មុននឹងឆ្លើយ។',
       showNationalHeader: true,
+      showMinistryHeader: true,
       showStudentBox: true,
       ...(teacherName?.trim() ? { teacherName: teacherName.trim() } : {}),
     },
@@ -341,12 +360,12 @@ export async function saveCloudWorksheet(
     throw new Error('PAYLOAD_TOO_LARGE');
   }
 
-  const targetId = existingCloudId || generateSafeWorksheetId();
-  const docPath = `${WORKSHEETS_COLLECTION}/${targetId}`;
+  let savedId = existingCloudId ? cleanId(existingCloudId, generateSafeWorksheetId()) : generateSafeWorksheetId();
+  const docPath = `${WORKSHEETS_COLLECTION}/${savedId}`;
 
   if (existingCloudId) {
     try {
-      await updateDoc(doc(db, WORKSHEETS_COLLECTION, targetId), {
+      await updateDoc(doc(db, WORKSHEETS_COLLECTION, savedId), {
         title,
         docType,
         subject,
@@ -363,7 +382,7 @@ export async function saveCloudWorksheet(
           : '';
       if (code === 'not-found') {
         try {
-          await setDoc(doc(db, WORKSHEETS_COLLECTION, targetId), {
+          await setDoc(doc(db, WORKSHEETS_COLLECTION, savedId), {
             ...payload,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -371,13 +390,29 @@ export async function saveCloudWorksheet(
         } catch (createErr) {
           handleFirestoreError(createErr, OperationType.CREATE, docPath);
         }
+      } else if (code === 'permission-denied') {
+        // Firestore returns permission-denied when updateDoc targets a missing/deleted doc
+        // (because resource.data is null). Recover by creating a fresh document for this user;
+        // if permissions or schema actually deny writes, setDoc will still fail and report cleanly.
+        const freshId = generateSafeWorksheetId();
+        const freshPath = `${WORKSHEETS_COLLECTION}/${freshId}`;
+        try {
+          await setDoc(doc(db, WORKSHEETS_COLLECTION, freshId), {
+            ...payload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          savedId = freshId;
+        } catch (createErr) {
+          handleFirestoreError(createErr, OperationType.CREATE, freshPath);
+        }
       } else {
         handleFirestoreError(error, OperationType.UPDATE, docPath);
       }
     }
   } else {
     try {
-      await setDoc(doc(db, WORKSHEETS_COLLECTION, targetId), {
+      await setDoc(doc(db, WORKSHEETS_COLLECTION, savedId), {
         ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -388,7 +423,7 @@ export async function saveCloudWorksheet(
   }
 
   return {
-    id: targetId,
+    id: savedId,
     source: 'cloud',
     title,
     docType,

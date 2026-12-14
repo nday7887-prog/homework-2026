@@ -197,7 +197,7 @@
         },
         "meta": {
           "type": "object",
-          "description": "Worksheet header and configuration metadata map."
+          "description": "Worksheet header and configuration metadata map (including showNationalHeader, showMinistryHeader, showStudentBox, showFooter, and signature settings)."
         },
         "sections": {
           "type": "array",

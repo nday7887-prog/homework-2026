@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getRedirectResult,
   onAuthStateChanged,
@@ -25,6 +25,7 @@ import {
 import { A4PreviewPanel } from './components/A4PreviewPanel';
 import { AdminPortalModal } from './components/AdminPortalModal';
 import { type AuthErrorState } from './components/AuthErrorBanner';
+import { DuplicateFinderModal } from './components/DuplicateFinderModal';
 import { EditorPanel } from './components/EditorPanel';
 import { ImportModal } from './components/ImportModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -63,6 +64,7 @@ import {
   rebalanceQuestionPoints,
 } from './types/worksheet';
 import { downloadWorksheetImage, downloadWorksheetPdf } from './utils/exportCapture';
+import { findInternalDuplicates } from './utils/duplicateFinder';
 import { exportStandaloneHTML } from './utils/worksheetIO';
 
 const EMPTY_ADMIN_ACCESS: AdminAccessState = {
@@ -181,6 +183,8 @@ export default function App() {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [savedModalOpen, setSavedModalOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
+  const [highlightedQuestionId, setHighlightedQuestionId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const [user, setUser] = useState<User | null>(null);
@@ -408,6 +412,9 @@ export default function App() {
         const matchedCloudDoc = storedCloudId
           ? items.find((item) => item.id === storedCloudId)
           : undefined;
+        if (storedCloudId && !matchedCloudDoc) {
+          persistActiveCloudId(nextUser.uid, null);
+        }
 
         const shouldSaveGuestEdits =
           prevUid === null && (justSignedInRef.current || hasUserEditedRef.current);
@@ -525,7 +532,7 @@ export default function App() {
         const targetCloudId =
           activeDocSourceRef.current === 'cloud' && activeDocIdRef.current
             ? activeDocIdRef.current
-            : readStoredActiveCloudId(user.uid) || undefined;
+            : undefined;
         setSavingDoc(true);
         try {
           const saved = await saveCloudWorksheet(
@@ -546,6 +553,9 @@ export default function App() {
               'info'
             );
             lastSyncedJsonRef.current = JSON.stringify(latestWorksheetRef.current);
+          } else {
+            notify('មិនអាចរក្សាទុកស្វ័យប្រវត្តិទៅ Cloud បានទេ។', 'error');
+            lastSyncedJsonRef.current = JSON.stringify(latestWorksheetRef.current);
           }
         } finally {
           setSavingDoc(false);
@@ -559,7 +569,6 @@ export default function App() {
     authReady,
     user,
     adminAccess.isApprovedAdmin,
-    readStoredActiveCloudId,
     persistActiveCloudId,
     notify,
   ]);
@@ -740,6 +749,51 @@ export default function App() {
       return { ...prev, sections: normalizeSectionsToTen(nextSections) };
     });
   }, []);
+
+  const handleDeleteQuestionsBatch = useCallback(
+    (targets: Array<{ sIdx: number; qIdx: number }>) => {
+      if (targets.length === 0) return;
+      const targetSet = new Set(targets.map((t) => `${t.sIdx}:${t.qIdx}`));
+      setWorksheetState((prev) => {
+        const nextSections = prev.sections.map((sec, sIdx) => ({
+          ...sec,
+          questions: sec.questions.filter((_, qIdx) => !targetSet.has(`${sIdx}:${qIdx}`)),
+        }));
+        return { ...prev, sections: normalizeSectionsToTen(nextSections) };
+      });
+      notify(`បានលុបសំណួរស្ទួនចំនួន ${targets.length} និងបែងចែក ១០ ពិន្ទុឡើងវិញរួចរាល់!`);
+    },
+    [notify]
+  );
+
+  const handleJumpToQuestion = useCallback(
+    (_sIdx: number, _qIdx: number, questionId: string) => {
+      setMobileTab('editor');
+      setHighlightedQuestionId(questionId);
+      window.setTimeout(() => {
+        const el = document.getElementById(`editor-q-${questionId}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 80);
+      window.setTimeout(() => {
+        setHighlightedQuestionId((curr) => (curr === questionId ? null : curr));
+      }, 2400);
+    },
+    []
+  );
+
+  const duplicateSummary = useMemo(
+    () => findInternalDuplicates(worksheetState.sections, 85),
+    [worksheetState.sections]
+  );
+  const duplicateIssueCount =
+    duplicateSummary.pairs.length + duplicateSummary.optionIssues.length;
+
+  const combinedSavedRecords = useMemo(() => {
+    const map = new Map<string, SavedWorksheetRecord>();
+    cloudWorksheets.forEach((item) => map.set(`cloud:${item.id}`, item));
+    localWorksheets.forEach((item) => map.set(`local:${item.id}`, item));
+    return Array.from(map.values());
+  }, [cloudWorksheets, localWorksheets]);
 
   const handleEqualizePoints = useCallback(() => {
     setWorksheetState((prev) => ({
@@ -1378,6 +1432,9 @@ export default function App() {
             onEqualizePoints={handleEqualizePoints}
             onResetToSample={handleResetToSample}
             onClearAll={handleClearAll}
+            onOpenDuplicateFinder={() => setDuplicateModalOpen(true)}
+            duplicateIssueCount={duplicateIssueCount}
+            highlightedQuestionId={highlightedQuestionId}
             onNotify={notify}
           />
         </section>
@@ -1471,9 +1528,23 @@ export default function App() {
       <PromptModal
         open={promptModalOpen}
         customDocTypes={customDocTypes}
+        scopeUid={user?.uid ?? null}
+        currentWorksheet={worksheetState}
+        savedWorksheets={combinedSavedRecords}
         onClose={() => setPromptModalOpen(false)}
         onApplyWorksheet={(generated) => setWorksheetState(generated)}
         onNotify={notify}
+      />
+
+      <DuplicateFinderModal
+        open={duplicateModalOpen}
+        data={worksheetState}
+        savedRecords={combinedSavedRecords}
+        activeDocId={activeDocId}
+        onClose={() => setDuplicateModalOpen(false)}
+        onJumpToQuestion={handleJumpToQuestion}
+        onDeleteQuestion={handleDeleteQuestion}
+        onDeleteQuestionsBatch={handleDeleteQuestionsBatch}
       />
 
       <ImportModal

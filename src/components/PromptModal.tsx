@@ -2,12 +2,16 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
+  Edit3,
   FileText,
+  History,
   ImagePlus,
   Layers,
   Loader2,
   Minus,
   Plus,
+  RotateCcw,
+  Save,
   Sparkles,
   Trash2,
   Upload,
@@ -19,16 +23,29 @@ import {
   DEFAULT_DOC_TYPES,
   DEFAULT_QUESTION_COUNT_PRESETS,
   DIFFICULTY_LEVELS,
+  SavedCustomPrompt,
   WorksheetData,
   normalizeSectionsToTen,
   toKhmerNum,
 } from '../types/worksheet';
+import {
+  SavedWorksheetRecord,
+  getScopedCustomPromptsKey,
+} from '../services/worksheetStorage';
 import { readAndOptimizeImage } from '../utils/imageHelper';
-import { buildAIPrompt } from '../utils/worksheetIO';
+import { MathText } from '../utils/mathText';
+import {
+  OldExercisesPromptMode,
+  buildAIPrompt,
+  buildPromptFromOldWorksheet,
+} from '../utils/worksheetIO';
 
 interface PromptModalProps {
   open: boolean;
   customDocTypes?: string[];
+  scopeUid?: string | null;
+  currentWorksheet?: WorksheetData;
+  savedWorksheets?: SavedWorksheetRecord[];
   onClose: () => void;
   onApplyWorksheet: (data: WorksheetData) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -51,6 +68,27 @@ function loadCustomCountPresets(): string[] {
       if (Array.isArray(parsed)) {
         return parsed.filter(
           (item): item is string => typeof item === 'string' && item.trim().length > 0
+        );
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+function loadSavedPrompts(uid?: string | null): SavedCustomPrompt[] {
+  try {
+    const raw = localStorage.getItem(getScopedCustomPromptsKey(uid));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (item): item is SavedCustomPrompt =>
+            Boolean(item) &&
+            typeof item.id === 'string' &&
+            typeof item.name === 'string' &&
+            typeof item.content === 'string'
         );
       }
     }
@@ -85,6 +123,9 @@ function formatBytes(bytes: number): string {
 export const PromptModal: React.FC<PromptModalProps> = ({
   open,
   customDocTypes = [],
+  scopeUid = null,
+  currentWorksheet,
+  savedWorksheets = [],
   onClose,
   onApplyWorksheet,
   onNotify,
@@ -121,7 +162,40 @@ export const PromptModal: React.FC<PromptModalProps> = ({
   const [referenceMode, setReferenceMode] = useState<'exact' | 'similar'>('similar');
   const [isGenerating, setIsGenerating] = useState(false);
 
+  // Build / Edit prompt from old/existing exercises
+  const [oldSourceKey, setOldSourceKey] = useState<string>('');
+  const [oldExerciseMode, setOldExerciseMode] =
+    useState<OldExercisesPromptMode>('similar');
+  const [oldSelectedQIds, setOldSelectedQIds] = useState<string[]>([]);
+  const [oldExtraInstruction, setOldExtraInstruction] = useState('');
+
+  // Custom editable Prompt & saved prompt templates
+  const [savedPrompts, setSavedPrompts] = useState<SavedCustomPrompt[]>(() =>
+    loadSavedPrompts(scopeUid)
+  );
+  const [selectedSavedPromptId, setSelectedSavedPromptId] = useState<string>('');
+  const [isPromptCustomized, setIsPromptCustomized] = useState(false);
+  const [customPromptDraft, setCustomPromptDraft] = useState('');
+  const [savingPromptForm, setSavingPromptForm] = useState(false);
+  const [newPromptName, setNewPromptName] = useState('');
+
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setSavedPrompts(loadSavedPrompts(scopeUid));
+    setSelectedSavedPromptId('');
+  }, [scopeUid]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        getScopedCustomPromptsKey(scopeUid),
+        JSON.stringify(savedPrompts)
+      );
+    } catch {
+      // ignore
+    }
+  }, [savedPrompts, scopeUid]);
 
   useEffect(() => {
     try {
@@ -143,7 +217,7 @@ export const PromptModal: React.FC<PromptModalProps> = ({
     return `ចម្រុះ (${selected.map((s) => s.label).join(' + ')})`;
   }, [selectedDifficulties]);
 
-  const promptText = useMemo(
+  const autoPromptText = useMemo(
     () =>
       buildAIPrompt({
         docType,
@@ -157,6 +231,8 @@ export const PromptModal: React.FC<PromptModalProps> = ({
       }),
     [docType, subject, topic, difficultyText, counts, referenceMode, referenceFile]
   );
+
+  const promptText = isPromptCustomized ? customPromptDraft : autoPromptText;
 
   const docTypeOptions = useMemo(() => {
     const base = DEFAULT_DOC_TYPES.map((d) => d.value);
@@ -178,6 +254,36 @@ export const PromptModal: React.FC<PromptModalProps> = ({
   const isCurrentCountCustom =
     customCountPresets.includes(counts) &&
     !DEFAULT_QUESTION_COUNT_PRESETS.includes(counts);
+
+  const oldSourceWorksheet = useMemo<WorksheetData | null>(() => {
+    if (!oldSourceKey) return null;
+    if (oldSourceKey === '__current__') {
+      return currentWorksheet ?? null;
+    }
+    const found = savedWorksheets.find(
+      (rec) => `${rec.source}:${rec.id}` === oldSourceKey
+    );
+    return found?.data ?? null;
+  }, [oldSourceKey, currentWorksheet, savedWorksheets]);
+
+  const oldSourceQuestions = useMemo(() => {
+    if (!oldSourceWorksheet) return [];
+    const list: Array<{ id: string; prompt: string; sectionTitle: string }> = [];
+    oldSourceWorksheet.sections.forEach((sec) => {
+      sec.questions.forEach((q) => {
+        list.push({
+          id: q.id,
+          prompt: q.prompt || '',
+          sectionTitle: sec.title,
+        });
+      });
+    });
+    return list;
+  }, [oldSourceWorksheet]);
+
+  useEffect(() => {
+    setOldSelectedQIds(oldSourceQuestions.map((q) => q.id));
+  }, [oldSourceKey, oldSourceQuestions]);
 
   if (!open) return null;
 
@@ -318,6 +424,7 @@ export const PromptModal: React.FC<PromptModalProps> = ({
           topic,
           difficulty: difficultyText,
           counts,
+          customPrompt: isPromptCustomized ? customPromptDraft : undefined,
           referenceMode,
           referenceFile: referenceFile
             ? {
@@ -372,6 +479,7 @@ export const PromptModal: React.FC<PromptModalProps> = ({
             raw.meta.instructions ||
             'ចូរអានសំណួរឱ្យបានច្បាស់លាស់មុននឹងឆ្លើយ។',
           showNationalHeader: raw.meta.showNationalHeader !== false,
+          showMinistryHeader: raw.meta.showMinistryHeader !== false,
           showStudentBox: raw.meta.showStudentBox !== false,
         },
         sections: normalizeSectionsToTen(raw.sections),
@@ -413,6 +521,144 @@ export const PromptModal: React.FC<PromptModalProps> = ({
       }
       onNotify('មិនអាចចម្លងដោយស្វ័យប្រវត្តិទេ សូមចុច Ctrl+C', 'error');
     }
+  };
+
+  const handleEnablePromptEdit = () => {
+    if (!isPromptCustomized) {
+      setCustomPromptDraft(autoPromptText);
+      setIsPromptCustomized(true);
+    }
+    window.setTimeout(() => {
+      textareaRef.current?.focus();
+    }, 30);
+  };
+
+  const handleResetPromptToAuto = () => {
+    setSelectedSavedPromptId('');
+    setIsPromptCustomized(false);
+    setCustomPromptDraft('');
+    setSavingPromptForm(false);
+    onNotify('បានកំណត់ Prompt ត្រឡប់ទៅទម្រង់ស្វ័យប្រវត្តិដើមវិញ!', 'info');
+  };
+
+  const handleSelectSavedPrompt = (id: string) => {
+    setSelectedSavedPromptId(id);
+    if (!id) {
+      setIsPromptCustomized(false);
+      setCustomPromptDraft('');
+      return;
+    }
+    const found = savedPrompts.find((p) => p.id === id);
+    if (found) {
+      setCustomPromptDraft(found.content);
+      setIsPromptCustomized(true);
+    }
+  };
+
+  const handleSavePromptTemplate = () => {
+    const content = promptText.trim();
+    if (!content) {
+      onNotify('អត្ថបទ Prompt មិនអាចទទេបានទេ!', 'error');
+      return;
+    }
+    if (selectedSavedPromptId) {
+      setSavedPrompts((prev) =>
+        prev.map((item) =>
+          item.id === selectedSavedPromptId
+            ? { ...item, content, updatedAtMs: Date.now() }
+            : item
+        )
+      );
+      onNotify('បានធ្វើបច្ចុប្បន្នភាពគំរូ Prompt រួចរាល់!');
+      return;
+    }
+    setNewPromptName(topic.trim() || `${subject.trim()} - Prompt ថ្មី`);
+    setSavingPromptForm(true);
+  };
+
+  const handleConfirmCreatePromptTemplate = () => {
+    const trimmedName = newPromptName.trim();
+    const content = promptText.trim();
+    if (!trimmedName) {
+      onNotify('សូមបញ្ចូលឈ្មោះសម្រាប់គំរូ Prompt ថ្មី!', 'error');
+      return;
+    }
+    if (!content) {
+      onNotify('អត្ថបទ Prompt មិនអាចទទេបានទេ!', 'error');
+      return;
+    }
+    const newItem: SavedCustomPrompt = {
+      id: `prompt-${Date.now()}`,
+      name: trimmedName,
+      content,
+      updatedAtMs: Date.now(),
+    };
+    setSavedPrompts((prev) => [newItem, ...prev].slice(0, 30));
+    setSelectedSavedPromptId(newItem.id);
+    setCustomPromptDraft(content);
+    setIsPromptCustomized(true);
+    setSavingPromptForm(false);
+    setNewPromptName('');
+    onNotify(`បានរក្សាទុកគំរូ Prompt «${trimmedName}» រួចរាល់!`);
+  };
+
+  const handleDeleteSavedPrompt = () => {
+    if (!selectedSavedPromptId) return;
+    setSavedPrompts((prev) => prev.filter((p) => p.id !== selectedSavedPromptId));
+    setSelectedSavedPromptId('');
+    setIsPromptCustomized(false);
+    setCustomPromptDraft('');
+    onNotify('បានលុបគំរូ Prompt ផ្ទាល់ខ្លួនរួចរាល់!', 'info');
+  };
+
+  const toggleOldQuestionId = (qId: string) => {
+    setOldSelectedQIds((prev) =>
+      prev.includes(qId) ? prev.filter((id) => id !== qId) : [...prev, qId]
+    );
+  };
+
+  const handleBuildPromptFromOldExercises = () => {
+    if (!oldSourceWorksheet) {
+      onNotify('សូមជ្រើសរើសឯកសារ ឬលំហាត់ចាស់ៗជាមុនសិន!', 'error');
+      return;
+    }
+    if (oldSourceQuestions.length > 0 && oldSelectedQIds.length === 0) {
+      onNotify('សូមជ្រើសរើសយ៉ាងហោចណាស់ ១ សំណួរពីលំហាត់ចាស់ៗ!', 'error');
+      return;
+    }
+
+    const nextDocType = oldSourceWorksheet.meta.docType?.trim() || docType;
+    const nextSubject =
+      [oldSourceWorksheet.meta.subject, oldSourceWorksheet.meta.grade]
+        .filter(Boolean)
+        .join(' ')
+        .trim() || subject;
+    const nextTopic = oldSourceWorksheet.meta.title?.trim() || topic;
+
+    setDocType(nextDocType);
+    setSubject(nextSubject);
+    setTopic(nextTopic);
+
+    const generatedPrompt = buildPromptFromOldWorksheet({
+      worksheet: oldSourceWorksheet,
+      selectedQuestionIds: oldSelectedQIds,
+      mode: oldExerciseMode,
+      difficulty: difficultyText,
+      extraInstruction: oldExtraInstruction,
+      docType: nextDocType,
+      subject: nextSubject,
+      topic: nextTopic,
+    });
+
+    setSelectedSavedPromptId('');
+    setCustomPromptDraft(generatedPrompt);
+    setIsPromptCustomized(true);
+    onNotify('បានបង្កើត Prompt ពីលំហាត់ចាស់ៗរួចរាល់! អ្នកអាចកែសម្រួលបន្ថែម ឬចុចបង្កើតដោយ AI ភ្លាមៗ។');
+
+    window.setTimeout(() => {
+      textareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      textareaRef.current?.focus();
+    }, 60);
   };
 
   return (
@@ -773,27 +1019,283 @@ export const PromptModal: React.FC<PromptModalProps> = ({
             </div>
           </div>
 
-          {/* Direct AI Generation CTA + Copy Prompt Preview */}
+          {/* Build / Edit Prompt from Old Exercises */}
+          <div className="bg-amber-50/50 border border-amber-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                  <History className="w-4 h-4 text-amber-600" />
+                  <span>កែសម្រួល Prompt ពីលំហាត់ចាស់ៗ</span>
+                </div>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  ទាញយកសំណួរពីឯកសារកំពុងបើក ឬឯកសារដែលបានរក្សាទុក មកកែសម្រួលជា Prompt ថ្មី
+                </p>
+              </div>
+            </div>
+
+            <select
+              value={oldSourceKey}
+              onChange={(e) => setOldSourceKey(e.target.value)}
+              aria-label="ជ្រើសរើសឯកសារលំហាត់ចាស់ៗ"
+              className="w-full min-h-[40px] rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="">— ជ្រើសរើសឯកសារ ឬលំហាត់ចាស់ៗ —</option>
+              {currentWorksheet && (
+                <option value="__current__">
+                  ឯកសារបច្ចុប្បន្ន៖ {currentWorksheet.meta.title || currentWorksheet.meta.subject || 'គ្មានចំណងជើង'} (
+                  {toKhmerNum(
+                    currentWorksheet.sections.reduce((s, sec) => s + sec.questions.length, 0)
+                  )}{' '}
+                  សំណួរ)
+                </option>
+              )}
+              {savedWorksheets.map((rec) => (
+                <option key={`${rec.source}:${rec.id}`} value={`${rec.source}:${rec.id}`}>
+                  {rec.title} — {rec.subject || 'ទូទៅ'} ({rec.source === 'cloud' ? 'Cloud' : 'ឧបករណ៍'} ·{' '}
+                  {toKhmerNum(rec.questionCount)} សំណួរ)
+                </option>
+              ))}
+            </select>
+
+            {oldSourceWorksheet && (
+              <div className="bg-white border border-amber-200 rounded-xl p-3 space-y-3">
+                {/* Mode choices */}
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-semibold text-slate-600">
+                    គោលបំណងកែសម្រួល៖
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'similar', label: 'បង្កើតថ្មីស្រដៀងលំហាត់ចាស់' },
+                        { id: 'revise', label: 'កែសម្រួល / កែលម្អលំហាត់ចាស់' },
+                        { id: 'upgrade', label: 'បំប្លែងកម្រិត និងបន្ថែមថ្មី' },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setOldExerciseMode(item.id)}
+                        className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold text-left flex items-center justify-between gap-1.5 cursor-pointer transition-colors ${
+                          oldExerciseMode === item.id
+                            ? 'bg-indigo-50 border-indigo-500 text-indigo-800'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <span className="truncate">{item.label}</span>
+                        {oldExerciseMode === item.id && (
+                          <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Question Picker */}
+                {oldSourceQuestions.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        ជ្រើសរើសលំហាត់ ({toKhmerNum(oldSelectedQIds.length)} /{' '}
+                        {toKhmerNum(oldSourceQuestions.length)})៖
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOldSelectedQIds(
+                            oldSelectedQIds.length === oldSourceQuestions.length
+                              ? []
+                              : oldSourceQuestions.map((q) => q.id)
+                          )
+                        }
+                        className="text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                      >
+                        {oldSelectedQIds.length === oldSourceQuestions.length
+                          ? 'ដោះទាំងអស់'
+                          : 'ជ្រើសទាំងអស់'}
+                      </button>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto space-y-1 border border-slate-200 rounded-lg p-1.5 bg-slate-50/70">
+                      {oldSourceQuestions.map((qItem, idx) => {
+                        const checked = oldSelectedQIds.includes(qItem.id);
+                        return (
+                          <label
+                            key={qItem.id}
+                            className="flex items-start gap-2 px-2 py-1.5 rounded-md hover:bg-white cursor-pointer text-xs text-slate-800"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleOldQuestionId(qItem.id)}
+                              className="w-3.5 h-3.5 mt-0.5 rounded text-indigo-600 shrink-0"
+                            />
+                            <span className="min-w-0 leading-snug">
+                              <strong className="mr-1">{toKhmerNum(idx + 1)}.</strong>
+                              <MathText text={qItem.prompt || '(សំណួរទទេ)'} />
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <input
+                  type="text"
+                  value={oldExtraInstruction}
+                  onChange={(e) => setOldExtraInstruction(e.target.value)}
+                  placeholder="ការណែនាំបន្ថែម (ឧ. ប្តូរលេខឱ្យខុសពីមុន, បន្ថែមចំណោទ ១ ទៀត...)"
+                  className="w-full min-h-[38px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                />
+
+                <button
+                  type="button"
+                  onClick={handleBuildPromptFromOldExercises}
+                  className="w-full sm:w-auto min-h-[38px] px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>បង្កើត Prompt ពីលំហាត់ចាស់ៗ</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Direct AI Generation CTA + Editable Prompt Preview */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-bold text-indigo-700">
-                អត្ថបទ Prompt ត្រៀមរួចរាល់សម្រាប់ Copy ឬ បង្កើតផ្ទាល់៖
-              </label>
+              <div className="flex items-center gap-2 min-w-0">
+                <label className="text-xs font-bold text-indigo-700">
+                  អត្ថបទ Prompt (អាចកែសម្រួលផ្ទាល់ ឬរក្សាទុកជា Prompt ថ្មី)
+                </label>
+                {isPromptCustomized && (
+                  <span className="text-[11px] font-semibold text-emerald-700">
+                    · បានកែសម្រួល
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleEnablePromptEdit}
+                  className={`min-h-[36px] flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                    isPromptCustomized
+                      ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                      : 'bg-white hover:bg-indigo-50 border-slate-300 text-slate-700'
+                  }`}
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>កែសម្រួល Prompt</span>
+                </button>
+                {isPromptCustomized && (
+                  <button
+                    type="button"
+                    onClick={handleResetPromptToAuto}
+                    className="min-h-[36px] flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-semibold px-2.5 py-1.5 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    title="កំណត់ត្រឡប់ទៅ Prompt ស្វ័យប្រវត្តិដើម"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>ដើមវិញ</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="min-h-[36px] flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold px-3 py-1.5 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>ចម្លង Prompt</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Saved Prompt Templates Bar */}
+            <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl p-2">
+              <select
+                value={selectedSavedPromptId}
+                onChange={(e) => handleSelectSavedPrompt(e.target.value)}
+                aria-label="ជ្រើសរើសគំរូ Prompt"
+                className="flex-1 min-w-[180px] min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="">Prompt ស្តង់ដារ (ស្វ័យប្រវត្តិតាមទម្រង់ខាងលើ)</option>
+                {savedPrompts.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    គំរូ៖ {item.name}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
-                onClick={handleCopy}
-                className="min-h-[38px] flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold px-3 py-1.5 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                onClick={handleSavePromptTemplate}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
-                <Copy className="w-3.5 h-3.5" />
-                <span>ចម្លង Prompt (Copy)</span>
+                <Save className="w-3.5 h-3.5" />
+                <span>
+                  {selectedSavedPromptId ? 'ធ្វើបច្ចុប្បន្នភាព Prompt' : 'រក្សាទុកជា Prompt ថ្មី'}
+                </span>
               </button>
+              {selectedSavedPromptId && (
+                <button
+                  type="button"
+                  onClick={handleDeleteSavedPrompt}
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 shrink-0 cursor-pointer"
+                  title="លុបគំរូ Prompt នេះ"
+                  aria-label="លុបគំរូ Prompt"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
+
+            {savingPromptForm && (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5">
+                <input
+                  type="text"
+                  value={newPromptName}
+                  onChange={(e) => setNewPromptName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleConfirmCreatePromptTemplate();
+                    }
+                  }}
+                  placeholder="ដាក់ឈ្មោះគំរូ Prompt ថ្មី (ឧ. វិញ្ញាសាគណិត ថ្នាក់ទី៩)..."
+                  className="flex-1 min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+                  autoFocus
+                />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleConfirmCreatePromptTemplate}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>រក្សាទុក</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSavingPromptForm(false)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+                  >
+                    បោះបង់
+                  </button>
+                </div>
+              </div>
+            )}
+
             <textarea
               ref={textareaRef}
-              rows={6}
-              readOnly
+              rows={8}
               value={promptText}
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs font-mono text-slate-800 focus:outline-none leading-relaxed"
+              onChange={(e) => {
+                setCustomPromptDraft(e.target.value);
+                setIsPromptCustomized(true);
+              }}
+              placeholder="សរសេរ ឬកែសម្រួល Prompt ថ្មីនៅទីនេះ..."
+              className={`w-full rounded-xl border p-3 text-xs font-mono text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 leading-relaxed transition-colors ${
+                isPromptCustomized
+                  ? 'border-indigo-300 bg-white'
+                  : 'border-slate-300 bg-slate-50'
+              }`}
             />
           </div>
         </div>

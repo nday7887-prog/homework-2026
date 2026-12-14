@@ -46,7 +46,8 @@ export function buildAIPrompt(config: PromptGeneratorConfig): string {
 
   return `សូមដើរតួជាគ្រូបង្រៀនជំនាញនៅប្រទេសកម្ពុជា ហើយបង្កើត "${docType}" សម្រាប់មុខវិជ្ជា "${subject}" លើប្រធានបទ "${topic}" កម្រិត "${difficulty}"។
 ចំនួនសំណួរដែលត្រូវបង្កើត៖ ${counts}។
-ពិន្ទុសរុបនៃសំណួរទាំងអស់ត្រូវស្មើនឹង ១០ ពិន្ទុគត់។${referenceBlock}
+ពិន្ទុសរុបនៃសំណួរទាំងអស់ត្រូវស្មើនឹង ១០ ពិន្ទុគត់។
+ហាមដាក់ស្លាកកម្រិតលំបាក (ដូចជា [ងាយស្រួល], (កម្រិតមធ្យម), កម្រិត៖ លំបាក) នៅមុខសំណួរ ឬលំហាត់ឡើយ។${referenceBlock}
 
 លក្ខខណ្ឌសំខាន់បំផុត (STRICT OUTPUT FORMAT)៖
 សូមឆ្លើយតបតែកូដ HTML ដែលមានបង្កប់ទិន្នន័យ JSON ត្រឹមត្រូវតាមគំរូខាងក្រោមនេះប៉ុណ្ណោះ (កុំសរសេរអត្ថបទពន្យល់ក្រៅពីកូដ) ដើម្បីឱ្យខ្ញុំអាច Copy យកទៅនាំចូលក្នុងកម្មវិធីបង្កើតវិញ្ញាសាបានភ្លាមៗ។ រូបមន្តគណិតវិទ្យាត្រូវសរសេរជា LaTeX ក្នុងសញ្ញា $...$ ។
@@ -68,6 +69,7 @@ export function buildAIPrompt(config: PromptGeneratorConfig): string {
     "title": "${topic}",
     "instructions": "ចូរអានសំណួរឱ្យបានច្បាស់លាស់មុននឹងឆ្លើយ។",
     "showNationalHeader": true,
+    "showMinistryHeader": true,
     "showStudentBox": true
   },
   "sections": [
@@ -164,6 +166,110 @@ export function buildAIPrompt(config: PromptGeneratorConfig): string {
 \`\`\``;
 }
 
+export type OldExercisesPromptMode = 'similar' | 'revise' | 'upgrade';
+
+export interface OldExercisesPromptConfig {
+  worksheet: WorksheetData;
+  selectedQuestionIds?: string[];
+  mode: OldExercisesPromptMode;
+  difficulty: string;
+  extraInstruction?: string;
+  docType?: string;
+  subject?: string;
+  topic?: string;
+}
+
+const KHMER_CHOICE_LABELS = ['ក', 'ខ', 'គ', 'ឃ', 'ង', 'ច'];
+
+export function buildPromptFromOldWorksheet(
+  config: OldExercisesPromptConfig
+): string {
+  const {
+    worksheet,
+    selectedQuestionIds,
+    mode,
+    difficulty,
+    extraInstruction = '',
+    docType = worksheet.meta.docType || 'កិច្ចការផ្ទះ',
+    subject = [worksheet.meta.subject, worksheet.meta.grade].filter(Boolean).join(' ') || 'គណិតវិទ្យា',
+    topic = worksheet.meta.title || 'លំហាត់ពីឯកសារចាស់',
+  } = config;
+
+  const selectedSet =
+    selectedQuestionIds && selectedQuestionIds.length > 0
+      ? new Set(selectedQuestionIds)
+      : null;
+
+  const lines: string[] = [];
+  let qCounter = 0;
+
+  worksheet.sections.forEach((sec, sIdx) => {
+    const pickedQuestions = sec.questions.filter(
+      (q) => !selectedSet || selectedSet.has(q.id)
+    );
+    if (pickedQuestions.length === 0) return;
+
+    lines.push(`ផ្នែកទី ${sIdx + 1}៖ ${sec.title}`);
+    pickedQuestions.forEach((q) => {
+      qCounter += 1;
+      lines.push(`  ${qCounter}. (${q.type}, ${q.points} ពិន្ទុ) ${q.prompt}`);
+      if (q.type === 'mcq' && q.options?.length) {
+        const optsText = q.options
+          .map((opt, idx) => `${KHMER_CHOICE_LABELS[idx] || idx + 1}) ${opt}`)
+          .join(' | ');
+        lines.push(`     ជម្រើស៖ ${optsText}`);
+        if (typeof q.correctIndex === 'number' && q.options[q.correctIndex]) {
+          lines.push(`     ចម្លើយត្រូវ៖ ${KHMER_CHOICE_LABELS[q.correctIndex] || q.correctIndex + 1}) ${q.options[q.correctIndex]}`);
+        }
+      } else if (q.type === 'tf') {
+        lines.push(`     ចម្លើយត្រូវ៖ ${q.correctBool ? 'ត្រូវ' : 'ខុស'}`);
+      } else if (q.answerText) {
+        lines.push(`     ដំណោះស្រាយ/ចម្លើយ៖ ${q.answerText}`);
+      } else if (q.type === 'problem' && q.problemSteps?.length) {
+        const stepSummary = q.problemSteps
+          .map((st) => [st.statement, st.equation].filter(Boolean).join(' -> '))
+          .filter(Boolean)
+          .join(' ; ');
+        if (stepSummary) {
+          lines.push(`     ដំណោះស្រាយ៖ ${stepSummary}`);
+        }
+        if (q.problemAnswerValue) {
+          lines.push(`     ចម្លើយ៖ ${q.problemAnswerPrefix || ''} ${q.problemAnswerValue}`.trim());
+        }
+      }
+      if (q.answerExplanation) {
+        lines.push(`     ពន្យល់៖ ${q.answerExplanation}`);
+      }
+    });
+    lines.push('');
+  });
+
+  const modeDirective =
+    mode === 'revise'
+      ? `សូមកែសម្រួល និងកែលម្អលំហាត់ចាស់ៗខាងក្រោម (កែសម្រួលពាក្យពេចន៍ឱ្យកាន់តែច្បាស់លាស់ ផ្ទៀងផ្ទាត់ភាពត្រឹមត្រូវនៃរូបមន្ត និងបំពេញអត្រាកំណែឱ្យបានពេញលេញ)។`
+      : mode === 'upgrade'
+        ? `សូមយកលំហាត់ចាស់ៗខាងក្រោមជាគោល រួចបំប្លែងកម្រិតលំបាកទៅជា "${difficulty}" និងបន្ថែមលំហាត់ថ្មីដែលទាក់ទងគ្នាឱ្យកាន់តែសម្បូរបែប។`
+        : `សូមវិភាគលំហាត់ចាស់ៗខាងក្រោម រួចបង្កើតលំហាត់ **ថ្មីដែលស្រដៀងគ្នា** (រក្សាទម្រង់ និងរចនាសម្ព័ន្ធលំហាត់ដដែល ប៉ុន្តែផ្លាស់ប្តូរលេខ ទិន្នន័យ ឬបរិបទឱ្យថ្មីទាំងស្រុង) សម្រាប់កម្រិត "${difficulty}"។`;
+
+  const extraBlock = extraInstruction.trim()
+    ? `\nការណែនាំបន្ថែមពីគ្រូ៖ ${extraInstruction.trim()}`
+    : '';
+
+  return `សូមដើរតួជាគ្រូបង្រៀនជំនាញនៅប្រទេសកម្ពុជា សម្រាប់ "${docType}" មុខវិជ្ជា "${subject}" ប្រធានបទ "${topic}"។
+${modeDirective}${extraBlock}
+
+លក្ខខណ្ឌតម្រូវ៖
+- ពិន្ទុសរុបនៃសំណួរទាំងអស់ត្រូវស្មើនឹង ១០ ពិន្ទុគត់។
+- ហាមដាក់ស្លាកកម្រិតលំបាក (ដូចជា [ងាយស្រួល], (មធ្យម), កម្រិត៖ ...) នៅមុខសំណួរ ឬលំហាត់ឡើយ។
+- រូបមន្តគណិតវិទ្យាត្រូវសរសេរជា LaTeX ក្នុងសញ្ញា $...$ ។
+- ឆ្លើយតបជា JSON ឬ HTML <script id="worksheet-data" type="application/json"> ត្រឹមត្រូវសម្រាប់នាំចូលក្នុងកម្មវិធី។
+
+លំហាត់ចាស់ៗដើម (${qCounter} សំណួរ)៖
+"""
+${lines.join('\n').trim()}
+"""`;
+}
+
 export type ParseResult =
   | { ok: true; data: WorksheetData }
   | { ok: false; error: string };
@@ -225,6 +331,7 @@ export function parseImportedWorksheet(rawText: string): ParseResult {
         title: parsedData.meta.title || '',
         instructions: parsedData.meta.instructions || '',
         showNationalHeader: parsedData.meta.showNationalHeader !== false,
+        showMinistryHeader: parsedData.meta.showMinistryHeader !== false,
         showStudentBox: parsedData.meta.showStudentBox !== false,
         showFooter: parsedData.meta.showFooter !== false,
         dateMode: parsedData.meta.dateMode === 'custom' ? 'custom' : 'auto',
