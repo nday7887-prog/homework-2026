@@ -679,7 +679,7 @@ export const A4PreviewPanel: React.FC<A4PreviewPanelProps> = ({
                 const sigHeight = Math.round(
                   Math.max(36, Math.min(120, m.signatureHeight ?? 64))
                 );
-                const sigOverlap = Math.round(sigHeight / 3);
+                const sigGap = Math.round(sigHeight / 3);
                 return (
                   <div className="mt-8 pt-3 border-t border-slate-300 flex justify-between items-end gap-6 text-xs text-slate-700 avoid-break">
                     <div className="text-slate-600 pb-1">
@@ -690,7 +690,7 @@ export const A4PreviewPanel: React.FC<A4PreviewPanelProps> = ({
                       <div className="mt-1 font-semibold text-slate-900">
                         ហត្ថលេខាគ្រូបង្រៀន
                       </div>
-                      <div className="relative mt-1 inline-flex flex-col items-center justify-end min-w-[160px]">
+                      <div className="mt-1 inline-flex flex-col items-center justify-end min-w-[160px]">
                         {m.teacherSignature ? (
                           <img
                             src={m.teacherSignature}
@@ -708,14 +708,10 @@ export const A4PreviewPanel: React.FC<A4PreviewPanelProps> = ({
                           <div
                             style={
                               m.teacherSignature
-                                ? { marginTop: `-${sigOverlap}px` }
+                                ? { marginTop: `${sigGap}px` }
                                 : undefined
                             }
-                            className={`font-bold text-slate-900 leading-tight px-2 ${
-                              m.teacherSignature
-                                ? 'relative z-10 [text-shadow:0_0_4px_#fff,0_0_2px_#fff]'
-                                : 'mt-0.5'
-                            }`}
+                            className="font-bold text-slate-900 leading-tight px-2 mt-0.5"
                           >
                             {m.teacherName}
                           </div>

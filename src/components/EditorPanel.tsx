@@ -37,7 +37,9 @@ import {
   toKhmerNum,
 } from '../types/worksheet';
 import { readAndOptimizeImage } from '../utils/imageHelper';
+import { MathText } from '../utils/mathText';
 import { SignatureModalMode, SignaturePadModal } from './SignaturePadModal';
+import { VisualMathInput } from './VisualMathInput';
 
 interface EditorPanelProps {
   data: WorksheetData;
@@ -747,13 +749,14 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                         </div>
                       </div>
 
-                      {/* Prompt Textarea */}
-                      <textarea
+                      {/* Prompt (Actual Rendered Format + Visual Math Editor) */}
+                      <VisualMathInput
+                        multiline
                         rows={2}
                         value={q.prompt}
-                        onChange={(e) => onUpdateQuestion(sIdx, qIdx, 'prompt', e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                        placeholder="សរសេរប្រធានសំណួរនៅទីនេះ... (អាចប្រើរូបមន្តគណិតវិទ្យា $x^2$)"
+                        onChange={(val) => onUpdateQuestion(sIdx, qIdx, 'prompt', val)}
+                        placeholder="សរសេរប្រធានសំណួរនៅទីនេះ..."
+                        ariaLabel={`ប្រធានសំណួរទី ${toKhmerNum(qIdx + 1)}`}
                       />
 
                       {/* Question Image Upload & Controls */}
@@ -871,25 +874,26 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                               <span className="text-xs font-bold text-slate-600 w-5 shrink-0">
                                 {KHMER_LETTERS[oIdx] || oIdx}.
                               </span>
-                              <input
-                                type="text"
-                                value={opt}
-                                onChange={(e) =>
-                                  onUpdateMcqOption(sIdx, qIdx, oIdx, e.target.value)
-                                }
-                                className="flex-1 min-h-[38px] rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm focus:border-indigo-500 focus:outline-none"
-                                placeholder={`ជម្រើស ${KHMER_LETTERS[oIdx] || ''}...`}
-                              />
+                              <div className="flex-1 min-w-0">
+                                <VisualMathInput
+                                  value={opt}
+                                  onChange={(val) =>
+                                    onUpdateMcqOption(sIdx, qIdx, oIdx, val)
+                                  }
+                                  placeholder={`ជម្រើស ${KHMER_LETTERS[oIdx] || ''}...`}
+                                  inputClassName="w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm focus:border-indigo-500 focus:outline-none"
+                                />
+                              </div>
                             </div>
                           ))}
-                          <input
-                            type="text"
+                          <VisualMathInput
                             value={q.answerExplanation || ''}
-                            onChange={(e) =>
-                              onUpdateQuestion(sIdx, qIdx, 'answerExplanation', e.target.value)
+                            onChange={(val) =>
+                              onUpdateQuestion(sIdx, qIdx, 'answerExplanation', val)
                             }
-                            className="w-full min-h-[38px] rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-emerald-400"
                             placeholder="ការពន្យល់ចម្លើយ (សម្រាប់អត្រាកំណែ - ស្រេចចិត្ត)"
+                            renderClassName="border-emerald-200 bg-emerald-50/40 hover:border-emerald-400"
+                            inputClassName="w-full min-h-[38px] rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-emerald-400"
                           />
                         </div>
                       )}
@@ -921,14 +925,14 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                               <span>ខុស (False)</span>
                             </label>
                           </div>
-                          <input
-                            type="text"
+                          <VisualMathInput
                             value={q.answerExplanation || ''}
-                            onChange={(e) =>
-                              onUpdateQuestion(sIdx, qIdx, 'answerExplanation', e.target.value)
+                            onChange={(val) =>
+                              onUpdateQuestion(sIdx, qIdx, 'answerExplanation', val)
                             }
-                            className="w-full min-h-[38px] rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-emerald-400"
                             placeholder="ការពន្យល់បន្ថែម (សម្រាប់អត្រាកំណែ)"
+                            renderClassName="border-emerald-200 bg-emerald-50/40 hover:border-emerald-400"
+                            inputClassName="w-full min-h-[38px] rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-emerald-400"
                           />
                         </div>
                       )}
@@ -938,14 +942,14 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                           <label className="block text-[11px] font-semibold text-emerald-700 mb-1">
                             ចម្លើយសម្រាប់បំពេញចន្លោះ (អត្រាកំណែ)៖
                           </label>
-                          <input
-                            type="text"
+                          <VisualMathInput
                             value={q.answerText || ''}
-                            onChange={(e) =>
-                              onUpdateQuestion(sIdx, qIdx, 'answerText', e.target.value)
+                            onChange={(val) =>
+                              onUpdateQuestion(sIdx, qIdx, 'answerText', val)
                             }
-                            className="w-full min-h-[38px] rounded-lg border border-emerald-300 bg-emerald-50/40 px-2.5 py-1.5 text-xs sm:text-sm focus:outline-none focus:border-emerald-500"
                             placeholder="បញ្ចូលចម្លើយត្រឹមត្រូវ..."
+                            renderClassName="border-emerald-300 bg-emerald-50/40 hover:border-emerald-500"
+                            inputClassName="w-full min-h-[38px] rounded-lg border border-emerald-300 bg-emerald-50/40 px-2.5 py-1.5 text-xs sm:text-sm focus:outline-none focus:border-emerald-500"
                           />
                         </div>
                       )}
@@ -1000,14 +1004,16 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                             <label className="block text-[11px] font-semibold text-emerald-700 mb-1">
                               អត្រាកំណែ / ដំណោះស្រាយគំរូ៖
                             </label>
-                            <textarea
+                            <VisualMathInput
+                              multiline
                               rows={2}
                               value={q.answerText || ''}
-                              onChange={(e) =>
-                                onUpdateQuestion(sIdx, qIdx, 'answerText', e.target.value)
+                              onChange={(val) =>
+                                onUpdateQuestion(sIdx, qIdx, 'answerText', val)
                               }
-                              className="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-2.5 py-1.5 text-xs sm:text-sm focus:outline-none focus:border-emerald-500"
                               placeholder="សរសេរដំណោះស្រាយ ឬចម្លើយគំរូ..."
+                              renderClassName="border-emerald-300 bg-emerald-50/40 hover:border-emerald-500"
+                              inputClassName="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-2.5 py-1.5 text-xs sm:text-sm focus:outline-none focus:border-emerald-500"
                             />
                           </div>
                         </div>
@@ -1186,23 +1192,21 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                                   </div>
 
                                   <div className="space-y-1.5">
-                                    <input
-                                      type="text"
+                                    <VisualMathInput
                                       value={step.statement}
-                                      onChange={(e) =>
-                                        updateStep(stepIdx, 'statement', e.target.value)
+                                      onChange={(val) =>
+                                        updateStep(stepIdx, 'statement', val)
                                       }
                                       placeholder="របៀបឆ្លើយ៖ ឧ. រកទម្ងន់អង្ករសរុបដែលម៉ាក់បូណាលក់អស់នៅថ្ងៃអាទិត្យ"
-                                      className="w-full min-h-[36px] rounded-lg border border-slate-300 px-2.5 py-1 text-xs focus:border-teal-500 focus:outline-none"
+                                      inputClassName="w-full min-h-[36px] rounded-lg border border-slate-300 px-2.5 py-1 text-xs focus:border-teal-500 focus:outline-none"
                                     />
-                                    <input
-                                      type="text"
+                                    <VisualMathInput
                                       value={step.equation}
-                                      onChange={(e) =>
-                                        updateStep(stepIdx, 'equation', e.target.value)
+                                      onChange={(val) =>
+                                        updateStep(stepIdx, 'equation', val)
                                       }
                                       placeholder="ប្រមាណវិធីដេក៖ ឧ. 25គ.ក + 43គ.ក = 68គ.ក"
-                                      className="w-full min-h-[36px] rounded-lg border border-slate-300 px-2.5 py-1 text-xs focus:border-teal-500 focus:outline-none"
+                                      inputClassName="w-full min-h-[36px] rounded-lg border border-slate-300 px-2.5 py-1 text-xs focus:border-teal-500 focus:outline-none"
                                     />
                                   </div>
 
@@ -1277,36 +1281,157 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                                 បន្ទាត់ចុងក្រោយ (ឆ្លើយថា៖ ... [ប្រអប់ចម្លើយ])៖
                               </span>
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <input
-                                  type="text"
-                                  value={q.problemAnswerPrefix || ''}
-                                  onChange={(e) =>
-                                    onUpdateQuestion(
-                                      sIdx,
-                                      qIdx,
-                                      'problemAnswerPrefix',
-                                      e.target.value
-                                    )
-                                  }
-                                  placeholder="ឃ្លាឆ្លើយថា៖ ឧ. ម៉ាក់បូណាលក់អង្ករអស់"
-                                  className="sm:col-span-2 min-h-[36px] rounded-lg border border-slate-300 px-2.5 py-1 text-xs focus:border-teal-500 focus:outline-none"
-                                />
-                                <input
-                                  type="text"
+                                <div className="sm:col-span-2">
+                                  <VisualMathInput
+                                    value={q.problemAnswerPrefix || ''}
+                                    onChange={(val) =>
+                                      onUpdateQuestion(
+                                        sIdx,
+                                        qIdx,
+                                        'problemAnswerPrefix',
+                                        val
+                                      )
+                                    }
+                                    placeholder="ឃ្លាឆ្លើយថា៖ ឧ. ម៉ាក់បូណាលក់អង្ករអស់"
+                                    inputClassName="w-full min-h-[36px] rounded-lg border border-slate-300 px-2.5 py-1 text-xs focus:border-teal-500 focus:outline-none"
+                                  />
+                                </div>
+                                <VisualMathInput
                                   value={q.problemAnswerValue || ''}
-                                  onChange={(e) =>
+                                  onChange={(val) =>
                                     onUpdateQuestion(
                                       sIdx,
                                       qIdx,
                                       'problemAnswerValue',
-                                      e.target.value
+                                      val
                                     )
                                   }
                                   placeholder="ក្នុងប្រអប់៖ ឧ. 68គ.ក"
-                                  className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-50 px-2.5 py-1 text-xs text-center font-bold focus:border-teal-500 focus:outline-none"
+                                  inputClassName="w-full min-h-[36px] rounded-lg border border-slate-700 bg-slate-50 px-2.5 py-1 text-xs text-center font-bold focus:border-teal-500 focus:outline-none"
                                 />
                               </div>
                             </div>
+
+                            {/* Compact Live Actual Format Preview for ចំណោទ */}
+                            {(steps.some(
+                              (st) =>
+                                st.statement ||
+                                st.equation ||
+                                st.verticalTop ||
+                                st.verticalBottom ||
+                                st.verticalResult
+                            ) ||
+                              q.problemAnswerPrefix ||
+                              q.problemAnswerValue) && (
+                              <div className="bg-white border border-teal-200 rounded-xl p-2.5 space-y-1.5">
+                                <div className="text-[10px] font-bold text-teal-700">
+                                  ទម្រង់ជាក់ស្ដែងលើក្រដាស A4៖
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-[29%_1fr] gap-2">
+                                  <div className="rounded-lg border border-slate-300 bg-slate-100/90 px-2.5 py-2 flex flex-col">
+                                    <div className="font-bold text-[11px] text-slate-900 mb-1">
+                                      ធ្វើប្រមាណវិធី៖
+                                    </div>
+                                    <div className="space-y-2 flex flex-col items-center">
+                                      {steps
+                                        .filter(
+                                          (st) =>
+                                            st.verticalTop?.trim() ||
+                                            st.verticalBottom?.trim() ||
+                                            st.verticalResult?.trim()
+                                        )
+                                        .map((st, stIdx) =>
+                                          st.verticalOp === '÷' ? (
+                                            <div
+                                              key={st.id || stIdx}
+                                              className="inline-grid grid-cols-[auto_auto] text-xs leading-snug text-slate-900 tabular-nums"
+                                            >
+                                              <div className="pr-2 text-right border-r border-slate-900 pb-0.5 min-w-[26px]">
+                                                {st.verticalTop || '\u00A0'}
+                                              </div>
+                                              <div className="pl-2 text-left border-b border-slate-900 pb-0.5 min-w-[26px]">
+                                                {st.verticalBottom || '\u00A0'}
+                                              </div>
+                                              <div className="pr-2 border-r border-slate-900 pt-0.5">
+                                                &nbsp;
+                                              </div>
+                                              <div className="pl-2 text-left pt-0.5 font-medium">
+                                                {st.verticalResult || ''}
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            <div
+                                              key={st.id || stIdx}
+                                              className="inline-grid grid-cols-[auto_1fr] items-baseline gap-x-1 text-xs leading-snug text-slate-900 tabular-nums"
+                                            >
+                                              <span />
+                                              <span className="text-right">
+                                                {st.verticalTop || ''}
+                                              </span>
+                                              <span className="font-semibold text-right">
+                                                {st.verticalOp || ''}
+                                              </span>
+                                              <span className="text-right border-b border-slate-900 pb-0.5 min-w-[26px]">
+                                                {st.verticalBottom || ''}
+                                              </span>
+                                              {st.verticalResult ? (
+                                                <>
+                                                  <span />
+                                                  <span className="text-right pt-0.5 font-medium">
+                                                    {st.verticalResult}
+                                                  </span>
+                                                </>
+                                              ) : null}
+                                            </div>
+                                          )
+                                        )}
+                                    </div>
+                                  </div>
+
+                                  <div className="rounded-lg border border-slate-300 bg-slate-100/90 px-2.5 py-2 flex flex-col justify-between text-xs text-slate-900">
+                                    <div>
+                                      <div className="font-bold text-[11px] mb-1">
+                                        របៀបឆ្លើយ៖
+                                      </div>
+                                      <div className="space-y-1">
+                                        {steps.map((st, stIdx) => (
+                                          <div key={st.id || stIdx}>
+                                            {st.statement && (
+                                              <div>
+                                                <MathText text={st.statement} multiline />
+                                              </div>
+                                            )}
+                                            {st.equation && (
+                                              <div className="font-medium">
+                                                <MathText text={st.equation} multiline />
+                                              </div>
+                                            )}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+
+                                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                                      <span className="font-bold underline decoration-slate-900 underline-offset-2 shrink-0">
+                                        ឆ្លើយថា៖
+                                      </span>
+                                      {q.problemAnswerPrefix && (
+                                        <span>
+                                          <MathText text={q.problemAnswerPrefix} />
+                                        </span>
+                                      )}
+                                      <span className="inline-flex items-center justify-center min-w-[64px] px-2 py-0.5 bg-white border border-slate-700 font-medium">
+                                        {q.problemAnswerValue ? (
+                                          <MathText text={q.problemAnswerValue} />
+                                        ) : (
+                                          '\u00A0'
+                                        )}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         );
                       })()}
@@ -1517,7 +1642,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   const sigHeight = Math.round(
                     Math.max(36, Math.min(120, m.signatureHeight ?? 64))
                   );
-                  const sigOverlap = Math.round(sigHeight / 3);
+                  const sigGap = Math.round(sigHeight / 3);
                   return (
                     <div className="space-y-2.5">
                       <button
@@ -1537,8 +1662,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                         />
                         {m.teacherName && (
                           <div
-                            style={{ marginTop: `-${sigOverlap}px` }}
-                            className="relative z-10 text-xs font-bold text-slate-900 px-2 [text-shadow:0_0_4px_#fff,0_0_2px_#fff]"
+                            style={{ marginTop: `${sigGap}px` }}
+                            className="text-xs font-bold text-slate-900 px-2"
                           >
                             {m.teacherName}
                           </div>

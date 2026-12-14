@@ -1159,15 +1159,15 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
             )}
           </div>
 
-          {/* Live A4 Placement Preview Strip (showing teacher name at 1/3 of signature) */}
+          {/* Live A4 Placement Preview Strip (showing teacher name 1/3 below signature) */}
           {previewThumb && (() => {
             const clampedH = Math.round(Math.max(36, Math.min(120, signatureHeight)));
-            const overlapPx = Math.round(clampedH / 3);
+            const gapPx = Math.round(clampedH / 3);
             return (
               <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
                 <div className="text-[11px] font-semibold text-slate-600">
                   ទម្រង់បង្ហាញលើក្រដាស A4
-                  {teacherName ? ' (ឈ្មោះត្រង់ ១/៣ នៃហត្ថលេខា)' : ''}៖
+                  {teacherName ? ' (ឈ្មោះនៅខាងក្រោមហត្ថលេខា ១/៣)' : ''}៖
                 </div>
                 <div className="bg-white border border-slate-200 rounded-lg px-4 py-1.5 flex flex-col items-center justify-end min-w-[140px]">
                   <img
@@ -1181,8 +1181,8 @@ export const SignaturePadModal: React.FC<SignaturePadModalProps> = ({
                   />
                   {teacherName && (
                     <div
-                      style={{ marginTop: `-${overlapPx}px` }}
-                      className="relative z-10 text-xs font-bold text-slate-900 px-1.5 [text-shadow:0_0_4px_#fff,0_0_2px_#fff]"
+                      style={{ marginTop: `${gapPx}px` }}
+                      className="text-xs font-bold text-slate-900 px-1.5"
                     >
                       {teacherName}
                     </div>

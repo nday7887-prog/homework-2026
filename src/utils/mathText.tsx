@@ -6,11 +6,11 @@ interface MathTextProps {
   multiline?: boolean;
 }
 
-type Segment =
+export type Segment =
   | { type: 'text'; value: string }
   | { type: 'math'; value: string; displayMode: boolean };
 
-function tokenizeMath(input: string): Segment[] {
+export function tokenizeMath(input: string): Segment[] {
   const regex = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?:\\.|[^$\n])+?\$)/g;
   const segments: Segment[] = [];
   let lastIndex = 0;
